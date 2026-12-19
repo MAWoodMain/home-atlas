@@ -572,4 +572,242 @@ describe("Data Pack Archive Import / Export & Single Asset Upload", () => {
     });
     expect(hiddenRes.status).toBe(400);
   });
+
+  it("imports standard ./ prefixed tar archives (tar -C dir .) while still rejecting ./.env and ../evil.txt", async () => {
+    const instance = await createApp({
+      dataDir,
+      haClient: new HomeAssistantClient({ supervisorToken: "", haUrl: "", haToken: "" }),
+      enableWatcher: false
+    });
+    cleanups.push(instance.close);
+    const srv = await startHttpServer(instance.app);
+    cleanups.push(srv.close);
+
+    const manifestRaw = await fs.readFile(path.join(dataDir, "manifest.json"), "utf8");
+    const manifestJson = JSON.parse(manifestRaw) as Record<string, unknown>;
+    manifestJson.title = "14 Oakwood Close — DotSlash Tar";
+    const updatedNote = "# Dot-slash tar import\n\nWorks seamlessly.\n";
+
+    const dotSlashTar = await buildTarGz([
+      { name: "./", type: "directory" },
+      { name: "./notes/", type: "directory" },
+      { name: "./manifest.json", content: JSON.stringify(manifestJson, null, 2) },
+      { name: "./notes/bins.md", content: updatedNote }
+    ]);
+
+    const res = await fetch(`${srv.baseUrl}/api/datapack/import?mode=merge`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/gzip",
+        "x-filename": "dot-slash.tar.gz"
+      },
+      body: new Uint8Array(dotSlashTar)
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      ok: boolean;
+      filesImported: string[];
+      bootstrap: BootstrapPayload;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.filesImported).toEqual(["manifest.json", "notes/bins.md"]);
+    expect(body.bootstrap.manifest.title).toBe("14 Oakwood Close — DotSlash Tar");
+    expect(await fs.readFile(path.join(dataDir, "notes/bins.md"), "utf8")).toBe(updatedNote);
+
+    const beforeSnapshot = await snapshotDirBytes(dataDir);
+
+    const dotEnvTar = await buildTarGz([
+      { name: "./", type: "directory" },
+      { name: "./.env", content: "HA_TOKEN=secret\n" }
+    ]);
+    const dotEnvRes = await fetch(`${srv.baseUrl}/api/datapack/import?mode=merge`, {
+      method: "POST",
+      headers: { "x-filename": "dotenv.tar.gz" },
+      body: new Uint8Array(dotEnvTar)
+    });
+    expect(dotEnvRes.status).toBe(400);
+
+    const traversalTar = await buildTarGz([
+      { name: "./", type: "directory" },
+      { name: "../evil.txt", content: "pwned" }
+    ]);
+    const traversalRes = await fetch(`${srv.baseUrl}/api/datapack/import?mode=merge`, {
+      method: "POST",
+      headers: { "x-filename": "traversal.tar.gz" },
+      body: new Uint8Array(traversalTar)
+    });
+    expect(traversalRes.status).toBe(400);
+
+    const afterSnapshot = await snapshotDirBytes(dataDir);
+    expectSnapshotsEqual(beforeSnapshot, afterSnapshot);
+  });
+
+  it("rejects forged ZIPs (mismatched stored size and deflated bomb with originalSize=0) with HTTP 400", async () => {
+    const instance = await createApp({
+      dataDir,
+      haClient: new HomeAssistantClient({ supervisorToken: "", haUrl: "", haToken: "" }),
+      enableWatcher: false
+    });
+    cleanups.push(instance.close);
+    const srv = await startHttpServer(instance.app);
+    cleanups.push(srv.close);
+
+    const forgeSingleEntryOriginalSize = (zipBytes: Uint8Array, newOriginalSize: number): Buffer => {
+      const buf = Buffer.from(zipBytes);
+      const eocdOffset = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+      expect(eocdOffset).toBeGreaterThanOrEqual(0);
+      const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+      expect(buf.readUInt32LE(cdOffset)).toBe(0x02014b50);
+      const lfhOffset = buf.readUInt32LE(cdOffset + 42);
+      expect(buf.readUInt32LE(lfhOffset)).toBe(0x04034b50);
+      buf.writeUInt32LE(newOriginalSize, cdOffset + 24);
+      buf.writeUInt32LE(newOriginalSize, lfhOffset + 22);
+      return buf;
+    };
+
+    // 1. Stored entry (compression=0) with forged originalSize=0 while compressed/stored size > 0
+    const storedZip = zipSync(
+      {
+        "notes/bins.md": new TextEncoder().encode("# Stored entry with non-zero payload\n")
+      },
+      { level: 0 }
+    );
+    const forgedStoredZip = forgeSingleEntryOriginalSize(storedZip, 0);
+    const storedRes = await fetch(`${srv.baseUrl}/api/datapack/import?mode=merge`, {
+      method: "POST",
+      headers: { "x-filename": "forged-stored.zip" },
+      body: new Uint8Array(forgedStoredZip)
+    });
+    expect(storedRes.status).toBe(400);
+
+    // 2. Deflated bomb (>150 MiB zeros compressed to ~150 KiB) with forged originalSize=0
+    const oversizedPayload = new Uint8Array(151 * 1024 * 1024);
+    const deflatedZip = zipSync(
+      {
+        "notes/bomb.md": oversizedPayload
+      },
+      { level: 6 }
+    );
+    const forgedBombZip = forgeSingleEntryOriginalSize(deflatedZip, 0);
+    const bombRes = await fetch(`${srv.baseUrl}/api/datapack/import?mode=merge`, {
+      method: "POST",
+      headers: { "x-filename": "forged-bomb.zip" },
+      body: new Uint8Array(forgedBombZip)
+    });
+    expect(bombRes.status).toBe(400);
+  });
+
+  it("sets nosniff and sandbox CSP headers on GET /api/assets/:filename", async () => {
+    const instance = await createApp({
+      dataDir,
+      haClient: new HomeAssistantClient({ supervisorToken: "", haUrl: "", haToken: "" }),
+      enableWatcher: false
+    });
+    cleanups.push(instance.close);
+    const srv = await startHttpServer(instance.app);
+    cleanups.push(srv.close);
+
+    const res = await fetch(`${srv.baseUrl}/api/assets/floor-upper.svg`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+  });
+
+  it("accepts POST /api/datapack/import with Content-Type: text/plain and rejects symlinked assets/ dir with 403 SafePathError", async () => {
+    const instance = await createApp({
+      dataDir,
+      haClient: new HomeAssistantClient({ supervisorToken: "", haUrl: "", haToken: "" }),
+      enableWatcher: false
+    });
+    cleanups.push(instance.close);
+    const srv = await startHttpServer(instance.app);
+    cleanups.push(srv.close);
+
+    const updatedNote = "# Text content-type upload\n\nRaw bytes preserved.\n";
+    const archive = await buildTarGz([
+      { name: "notes/bins.md", content: updatedNote }
+    ]);
+
+    const textCtRes = await fetch(`${srv.baseUrl}/api/datapack/import?mode=merge`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain",
+        "x-filename": encodeURIComponent("résumé-pack.tar.gz")
+      },
+      body: new Uint8Array(archive)
+    });
+    expect(textCtRes.status).toBe(200);
+    expect(await fs.readFile(path.join(dataDir, "notes/bins.md"), "utf8")).toBe(updatedNote);
+
+    // Replace dataDir/assets with a symlink pointing outside dataDir
+    const outsideDir = path.join(tempRoot, "outside-assets");
+    await fs.mkdir(outsideDir, { recursive: true });
+    await fs.rm(path.join(dataDir, "assets"), { recursive: true, force: true });
+    await fs.symlink(outsideDir, path.join(dataDir, "assets"));
+
+    const manifestBefore = await fs.readFile(path.join(dataDir, "manifest.json"), "utf8");
+    const minimalManifest = {
+      version: 1,
+      title: "Should Not Commit",
+      defaultLayerId: "street",
+      homeEntityId: "house-1",
+      zoomTransitions: { peelStartScale: 2.5, peelFullScale: 4.0 },
+      layers: ["layers/street.json"],
+      collections: [
+        {
+          id: "houses",
+          label: "Houses",
+          layerScope: "street",
+          file: "entities/houses.json"
+        }
+      ]
+    };
+    const minimalLayer = {
+      id: "street",
+      label: "Minimal Street",
+      kind: "base",
+      levelGroup: "exterior",
+      dimensions: { width: 800, height: 600 },
+      asset: "assets/street-minimal.svg"
+    };
+    const minimalHouses = {
+      collection: "houses",
+      entities: [
+        {
+          id: "house-1",
+          collection: "houses",
+          title: "1 Minimal Way",
+          shortLabel: "No. 1",
+          isHome: true,
+          layerId: "street",
+          position: { x: 0.5, y: 0.5 },
+          category: "home",
+          tags: ["home"],
+          fields: {},
+          updatedAt: "2026-12-19T12:00:00Z"
+        }
+      ]
+    };
+
+    const assetArchive = await buildTarGz([
+      { name: "manifest.json", content: JSON.stringify(minimalManifest, null, 2) },
+      { name: "layers/street.json", content: JSON.stringify(minimalLayer, null, 2) },
+      { name: "entities/houses.json", content: JSON.stringify(minimalHouses, null, 2) },
+      { name: "assets/street-minimal.svg", content: '<svg xmlns="http://www.w3.org/2000/svg"/>' }
+    ]);
+
+    const symlinkDirRes = await fetch(`${srv.baseUrl}/api/datapack/import?mode=replace`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/gzip",
+        "x-filename": "symlink-target.tar.gz"
+      },
+      body: new Uint8Array(assetArchive)
+    });
+    expect(symlinkDirRes.status).toBe(403);
+    const errBody = (await symlinkDirRes.json()) as { code: string };
+    expect(errBody.code).toBe("SAFE_PATH_ERROR");
+    expect(await fs.readdir(outsideDir)).toEqual([]);
+    expect(await fs.readFile(path.join(dataDir, "manifest.json"), "utf8")).toBe(manifestBefore);
+  });
 });

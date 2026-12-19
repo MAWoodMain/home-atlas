@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import zlib from "node:zlib";
-import { unzipSync } from "fflate";
+import { Unzip, UnzipInflate, UnzipPassThrough, unzipSync } from "fflate";
 import tarStream from "tar-stream";
 import {
   type EntitiesFile,
@@ -81,7 +81,9 @@ function relativeIsSubpath(rel: string): boolean {
   return rel !== "." && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
-function validateRawEntryPath(rawName: string, isDirectory: boolean): string {
+function validateRawEntryPath(rawName: string, isDirectory: true): string | null;
+function validateRawEntryPath(rawName: string, isDirectory: false): string;
+function validateRawEntryPath(rawName: string, isDirectory: boolean): string | null {
   if (!rawName || typeof rawName !== "string") {
     throw new SafePathError("Archive entry has an empty path", 400);
   }
@@ -95,8 +97,17 @@ function validateRawEntryPath(rawName: string, isDirectory: boolean): string {
     throw new SafePathError(`Path traversal is not allowed in archive entry: ${rawName}`, 400);
   }
 
-  const trimmed = isDirectory ? rawName.replace(/\/+$/, "") : rawName;
-  if (!trimmed || (!isDirectory && rawName.endsWith("/"))) {
+  // Allow standard `tar -C dir .` leading `./` prefixes while still rejecting dotfiles like `./.env`.
+  const withoutLeadingDotSlash = rawName.replace(/^(\.\/)+/, "");
+  const trimmed = isDirectory
+    ? withoutLeadingDotSlash.replace(/\/+$/, "")
+    : withoutLeadingDotSlash;
+
+  if (isDirectory && (trimmed === "" || trimmed === ".")) {
+    return null;
+  }
+
+  if (!trimmed || trimmed === "." || (!isDirectory && rawName.endsWith("/"))) {
     throw new SafePathError(`Invalid archive entry path: ${rawName}`, 400);
   }
 
@@ -478,7 +489,7 @@ async function extractTarGzEntries(
     let totalFileBytes = 0;
     let entryCount = 0;
 
-    const gunzip = zlib.createGunzip();
+    const gunzip = zlib.createGunzip({ maxOutputLength: MAX_EXTRACTED_ARCHIVE_BYTES });
     const extract = tarStream.extract();
     const source = Readable.from(buffer);
 
@@ -540,21 +551,33 @@ async function extractTarGzEntries(
         return;
       }
 
+      if (type === "directory") {
+        let cleanDir: string | null;
+        try {
+          cleanDir = validateRawEntryPath(header.name, true);
+        } catch (err) {
+          stream.resume();
+          const error = err instanceof Error ? err : new SafePathError(String(err), 400);
+          fail(error);
+          next(error);
+          return;
+        }
+        if (cleanDir !== null) {
+          dirs.push(cleanDir);
+        }
+        stream.resume();
+        next();
+        return;
+      }
+
       let cleanPath: string;
       try {
-        cleanPath = validateRawEntryPath(header.name, type === "directory");
+        cleanPath = validateRawEntryPath(header.name, false);
       } catch (err) {
         stream.resume();
         const error = err instanceof Error ? err : new SafePathError(String(err), 400);
         fail(error);
         next(error);
-        return;
-      }
-
-      if (type === "directory") {
-        dirs.push(cleanPath);
-        stream.resume();
-        next();
         return;
       }
 
@@ -600,17 +623,22 @@ async function extractTarGzEntries(
   });
 }
 
+const ZIP_STREAM_CHUNK_BYTES = 16 * 1024;
+
 function extractZipEntries(buffer: Buffer): { files: ExtractedEntry[]; dirs: string[] } {
   const dirs: string[] = [];
-  let entryCount = 0;
-  let claimedBytes = 0;
+  const files: ExtractedEntry[] = [];
+  const cdDirs = new Set<string>();
+  const u8 = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
 
-  let unzipped: Record<string, Uint8Array>;
+  // 1. Central-directory metadata pre-check (filter returns false so nothing is decompressed here).
+  let cdEntryCount = 0;
+  let claimedBytes = 0;
   try {
-    unzipped = unzipSync(new Uint8Array(buffer), {
+    unzipSync(u8, {
       filter(file) {
-        entryCount += 1;
-        if (entryCount > MAX_ARCHIVE_ENTRIES) {
+        cdEntryCount += 1;
+        if (cdEntryCount > MAX_ARCHIVE_ENTRIES) {
           throw new ValidationError(
             `Archive exceeds maximum entry count (${MAX_ARCHIVE_ENTRIES})`
           );
@@ -625,19 +653,25 @@ function extractZipEntries(buffer: Buffer): { files: ExtractedEntry[]; dirs: str
           );
         }
 
-        const cleanPath = validateRawEntryPath(file.name, isDir);
+        validateRawEntryPath(file.name, isDir as true);
         if (isDir) {
-          dirs.push(cleanPath);
+          cdDirs.add(file.name);
           return false;
         }
 
-        claimedBytes += file.originalSize;
+        if (file.compression === 0 && file.size !== file.originalSize) {
+          throw new ValidationError(
+            `Invalid zip archive: stored entry "${file.name}" size mismatch (${file.size} vs ${file.originalSize})`
+          );
+        }
+
+        claimedBytes += Math.max(file.size, file.originalSize);
         if (claimedBytes > MAX_EXTRACTED_ARCHIVE_BYTES) {
           throw new ValidationError(
             `Archive exceeds maximum extracted size limit (${MAX_EXTRACTED_ARCHIVE_BYTES} bytes)`
           );
         }
-        return true;
+        return false;
       }
     });
   } catch (err) {
@@ -649,20 +683,146 @@ function extractZipEntries(buffer: Buffer): { files: ExtractedEntry[]; dirs: str
     );
   }
 
+  // 2. Streaming decompression with incremental actual-byte counting.
+  let streamEntryCount = 0;
   let totalActualBytes = 0;
-  const files: ExtractedEntry[] = [];
-  for (const [rawName, bytes] of Object.entries(unzipped)) {
-    totalActualBytes += bytes.byteLength;
-    if (totalActualBytes > MAX_EXTRACTED_ARCHIVE_BYTES) {
-      throw new ValidationError(
+  let pendingFiles = 0;
+  let streamError: Error | null = null;
+
+  const unzipper = new Unzip((file) => {
+    if (streamError) return;
+
+    streamEntryCount += 1;
+    if (streamEntryCount > MAX_ARCHIVE_ENTRIES) {
+      streamError = new ValidationError(
+        `Archive exceeds maximum entry count (${MAX_ARCHIVE_ENTRIES})`
+      );
+      return;
+    }
+
+    const isDir = file.name.endsWith("/") || cdDirs.has(file.name);
+    if (isDir) {
+      try {
+        const cleanDir = validateRawEntryPath(file.name, true);
+        if (cleanDir !== null) {
+          dirs.push(cleanDir);
+        }
+      } catch (err) {
+        streamError = err instanceof Error ? err : new SafePathError(String(err), 400);
+      }
+      return;
+    }
+
+    let cleanPath: string;
+    try {
+      cleanPath = validateRawEntryPath(file.name, false);
+    } catch (err) {
+      streamError = err instanceof Error ? err : new SafePathError(String(err), 400);
+      return;
+    }
+
+    if (file.compression !== 0 && file.compression !== 8) {
+      streamError = new ValidationError(
+        `Unsupported zip compression method (${file.compression}) for "${file.name}"`
+      );
+      return;
+    }
+
+    if (
+      file.compression === 0 &&
+      file.size !== undefined &&
+      file.originalSize !== undefined &&
+      file.size !== file.originalSize
+    ) {
+      streamError = new ValidationError(
+        `Invalid zip archive: stored entry "${file.name}" size mismatch (${file.size} vs ${file.originalSize})`
+      );
+      return;
+    }
+
+    if (file.originalSize !== undefined && file.originalSize > MAX_EXTRACTED_ARCHIVE_BYTES) {
+      streamError = new ValidationError(
         `Archive exceeds maximum extracted size limit (${MAX_EXTRACTED_ARCHIVE_BYTES} bytes)`
       );
+      return;
     }
-    const cleanPath = validateRawEntryPath(rawName, false);
-    files.push({
-      relPath: cleanPath,
-      data: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    });
+
+    const entryChunks: Buffer[] = [];
+    let entryBytes = 0;
+    pendingFiles += 1;
+
+    file.ondata = (err, chunk, final) => {
+      if (streamError) return;
+      if (err) {
+        streamError = new ValidationError(`Invalid zip archive: ${err.message}`);
+        file.terminate();
+        return;
+      }
+
+      if (chunk && chunk.byteLength > 0) {
+        totalActualBytes += chunk.byteLength;
+        entryBytes += chunk.byteLength;
+        if (totalActualBytes > MAX_EXTRACTED_ARCHIVE_BYTES) {
+          streamError = new ValidationError(
+            `Archive exceeds maximum extracted size limit (${MAX_EXTRACTED_ARCHIVE_BYTES} bytes)`
+          );
+          file.terminate();
+          return;
+        }
+        entryChunks.push(Buffer.from(chunk));
+      }
+
+      if (final) {
+        pendingFiles -= 1;
+        if (file.originalSize !== undefined && entryBytes !== file.originalSize) {
+          streamError = new ValidationError(
+            `Invalid zip archive: entry "${file.name}" extracted size (${entryBytes}) does not match declared size (${file.originalSize})`
+          );
+          return;
+        }
+        files.push({
+          relPath: cleanPath,
+          data: entryChunks.length === 1 ? entryChunks[0] : Buffer.concat(entryChunks)
+        });
+      }
+    };
+
+    try {
+      file.start();
+    } catch (err) {
+      streamError =
+        err instanceof SafePathError || err instanceof ValidationError
+          ? err
+          : new ValidationError(
+              `Invalid zip archive: ${err instanceof Error ? err.message : String(err)}`
+            );
+    }
+  });
+
+  unzipper.register(UnzipPassThrough);
+  unzipper.register(UnzipInflate);
+
+  try {
+    for (let offset = 0; offset < u8.length; offset += ZIP_STREAM_CHUNK_BYTES) {
+      if (streamError) {
+        throw streamError;
+      }
+      const end = Math.min(offset + ZIP_STREAM_CHUNK_BYTES, u8.length);
+      unzipper.push(u8.subarray(offset, end), end === u8.length);
+    }
+    if (streamError) {
+      throw streamError;
+    }
+    if (pendingFiles !== 0) {
+      throw new ValidationError("Invalid zip archive: truncated entry stream");
+    }
+  } catch (err) {
+    if (err instanceof SafePathError || err instanceof ValidationError) {
+      throw err;
+    }
+    throw new ValidationError(
+      `Invalid zip archive: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
 
   return { files, dirs };
@@ -823,21 +983,63 @@ export async function commitStagedDataPack(
 ): Promise<void> {
   try {
     await fs.mkdir(dataDir, { recursive: true });
+    const realDataDir = await fs.realpath(dataDir);
     const stagedFiles = await listAllowlistedFiles(stagingDir);
     const stagedSet = new Set(stagedFiles);
 
+    // Pre-verify target subdirectories are not symlinks and remain strictly inside realDataDir.
+    const checkedParentDirs = new Set<string>();
+    for (const relPath of stagedFiles) {
+      const parentRel = path.dirname(relPath);
+      if (parentRel === "." || checkedParentDirs.has(parentRel)) {
+        continue;
+      }
+      checkedParentDirs.add(parentRel);
+
+      const parentDir = path.join(realDataDir, parentRel);
+      let lstat = null;
+      try {
+        lstat = await fs.lstat(parentDir);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+          throw err;
+        }
+      }
+      if (lstat !== null) {
+        if (lstat.isSymbolicLink()) {
+          throw new SafePathError(
+            `Refusing to write into symlinked pack directory: ${parentRel}`,
+            403
+          );
+        }
+        if (!lstat.isDirectory()) {
+          throw new SafePathError(
+            `Pack directory path is not a directory: ${parentRel}`,
+            403
+          );
+        }
+        const realParentDir = await fs.realpath(parentDir);
+        if (!isStrictlyContained(realDataDir, realParentDir)) {
+          throw new SafePathError(
+            `Resolved pack directory escapes data directory: ${parentRel}`,
+            403
+          );
+        }
+      }
+    }
+
     for (const relPath of stagedFiles) {
       const src = path.join(stagingDir, relPath);
-      const dest = path.join(dataDir, relPath);
+      const dest = path.join(realDataDir, relPath);
       const bytes = await fs.readFile(src);
       await writeBufferAtomic(dest, bytes);
     }
 
     if (mode === "replace") {
-      const existingFiles = await listAllowlistedFiles(dataDir);
+      const existingFiles = await listAllowlistedFiles(realDataDir);
       for (const relPath of existingFiles) {
         if (!stagedSet.has(relPath)) {
-          await fs.rm(path.join(dataDir, relPath), { force: true });
+          await fs.rm(path.join(realDataDir, relPath), { force: true });
         }
       }
     }

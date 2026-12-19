@@ -124,7 +124,7 @@ export async function importDataPack(
     headers: {
       Accept: "application/json",
       "Content-Type": file.type || "application/octet-stream",
-      "x-filename": file.name
+      "x-filename": encodeURIComponent(file.name)
     },
     body: file
   });

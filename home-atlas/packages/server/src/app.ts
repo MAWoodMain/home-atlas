@@ -88,37 +88,9 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
 
   const app = express();
   app.disable("x-powered-by");
-  app.use(express.json({ limit: "2mb" }));
-  app.use(express.text({ type: ["text/plain", "text/markdown"], limit: "2mb" }));
 
-  app.get("/api/health", (_req, res) => {
-    res.json({
-      ok: true,
-      version: HOME_ATLAS_VERSION,
-      haConnected: haClient.isConfigured()
-    });
-  });
-
-  app.get("/api/bootstrap", async (_req, res) => {
-    const payload = await store.bootstrap({ haConnected: haClient.isConfigured() });
-    res.json(payload);
-  });
-
-  app.get("/api/assets/*splat", async (req, res, next) => {
-    const rawSplat = (req.params as { splat?: string | string[] }).splat;
-    const relPath = Array.isArray(rawSplat) ? rawSplat.join("/") : (rawSplat ?? "");
-
-    const { root, relPath: safeRelPath, absPath } = await store.resolveAssetPathVerified(relPath);
-    const stat = await fs.stat(absPath).catch(() => null);
-    if (!stat || !stat.isFile()) {
-      throw new NotFoundError(`Asset not found: ${relPath}`);
-    }
-
-    res.sendFile(safeRelPath, { root, dotfiles: "deny" }, (err) => {
-      if (err) next(err);
-    });
-  });
-
+  // Register raw binary upload routes BEFORE global JSON/text parsers so binary payloads
+  // are never intercepted or corrupted by Content-Type: text/plain or application/json.
   app.put(
     "/api/assets/*splat",
     express.raw({ type: () => true, limit: "25mb" }),
@@ -151,10 +123,15 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
       }
 
       const rawHeaderFilename = req.headers["x-filename"];
-      const filename =
+      let filename =
         typeof rawHeaderFilename === "string" && rawHeaderFilename.trim().length > 0
           ? rawHeaderFilename.trim()
           : "datapack";
+      try {
+        filename = decodeURIComponent(filename);
+      } catch {
+        // Keep raw header filename if it is not valid percent-encoding.
+      }
 
       const bodyBuffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
       const result = await store.importDataPack(bodyBuffer, filename, mode, {
@@ -170,6 +147,39 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
       });
     }
   );
+
+  app.use(express.json({ limit: "2mb" }));
+  app.use(express.text({ type: ["text/plain", "text/markdown"], limit: "2mb" }));
+
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      ok: true,
+      version: HOME_ATLAS_VERSION,
+      haConnected: haClient.isConfigured()
+    });
+  });
+
+  app.get("/api/bootstrap", async (_req, res) => {
+    const payload = await store.bootstrap({ haConnected: haClient.isConfigured() });
+    res.json(payload);
+  });
+
+  app.get("/api/assets/*splat", async (req, res, next) => {
+    const rawSplat = (req.params as { splat?: string | string[] }).splat;
+    const relPath = Array.isArray(rawSplat) ? rawSplat.join("/") : (rawSplat ?? "");
+
+    const { root, relPath: safeRelPath, absPath } = await store.resolveAssetPathVerified(relPath);
+    const stat = await fs.stat(absPath).catch(() => null);
+    if (!stat || !stat.isFile()) {
+      throw new NotFoundError(`Asset not found: ${relPath}`);
+    }
+
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.sendFile(safeRelPath, { root, dotfiles: "deny" }, (err) => {
+      if (err) next(err);
+    });
+  });
 
   app.get("/api/datapack/export", async (_req, res) => {
     const archiveBuffer = await store.exportDataPack();
