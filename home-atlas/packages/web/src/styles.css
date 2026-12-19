@@ -1,0 +1,357 @@
+:root {
+  color-scheme: light dark;
+
+  --ha-bg-light: #f3f5f8;
+  --ha-bg-dark: #10141a;
+  --ha-surface-light: rgba(255, 255, 255, 0.86);
+  --ha-surface-dark: rgba(22, 28, 37, 0.86);
+  --ha-surface-solid-light: #ffffff;
+  --ha-surface-solid-dark: #18202b;
+  --ha-text-light: #131922;
+  --ha-text-dark: #eef3f9;
+  --ha-muted-light: #4f5d70;
+  --ha-muted-dark: #a8b6c8;
+  --ha-border-light: rgba(19, 25, 34, 0.16);
+  --ha-border-dark: rgba(238, 243, 249, 0.2);
+  --ha-accent-light: #0d5bd9;
+  --ha-accent-dark: #58a6ff;
+  --ha-accent-contrast-light: #ffffff;
+  --ha-accent-contrast-dark: #07192f;
+  --ha-pin-home-light: #c2410c;
+  --ha-pin-home-dark: #fb923c;
+  --ha-shadow-light: 0 8px 24px rgba(15, 23, 42, 0.14);
+  --ha-shadow-dark: 0 8px 24px rgba(0, 0, 0, 0.45);
+
+  --ha-bg: light-dark(var(--ha-bg-light), var(--ha-bg-dark));
+  --ha-surface: light-dark(var(--ha-surface-light), var(--ha-surface-dark));
+  --ha-surface-solid: light-dark(var(--ha-surface-solid-light), var(--ha-surface-solid-dark));
+  --ha-text: light-dark(var(--ha-text-light), var(--ha-text-dark));
+  --ha-muted: light-dark(var(--ha-muted-light), var(--ha-muted-dark));
+  --ha-border: light-dark(var(--ha-border-light), var(--ha-border-dark));
+  --ha-accent: light-dark(var(--ha-accent-light), var(--ha-accent-dark));
+  --ha-accent-contrast: light-dark(var(--ha-accent-contrast-light), var(--ha-accent-contrast-dark));
+  --ha-pin-home: light-dark(var(--ha-pin-home-light), var(--ha-pin-home-dark));
+  --ha-shadow: light-dark(var(--ha-shadow-light), var(--ha-shadow-dark));
+  --ha-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --ha-radius: 12px;
+  --ha-pill-radius: 999px;
+
+  accent-color: var(--ha-accent);
+  scrollbar-color: var(--ha-muted) transparent;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--ha-bg);
+  color: var(--ha-text);
+  font-family: var(--ha-font);
+  line-height: 1.4;
+}
+
+.atlas-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--ha-bg);
+}
+
+.atlas-topbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.atlas-topbar > * {
+  pointer-events: auto;
+}
+
+.atlas-title-pill,
+.atlas-toolbar,
+.floor-switcher,
+.atlas-status-pill {
+  background: var(--ha-surface);
+  color: var(--ha-text);
+  border: 1px solid var(--ha-border);
+  box-shadow: var(--ha-shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.atlas-title-pill {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--ha-radius);
+  max-width: min(440px, 90vw);
+}
+
+.atlas-title-pill strong {
+  font-size: 0.95rem;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.atlas-title-pill span {
+  font-size: 0.8rem;
+  color: var(--ha-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.atlas-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--ha-pill-radius);
+}
+
+.atlas-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.atlas-toolbar-sep {
+  display: inline-block;
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  border-inline-start: 1px solid var(--ha-border);
+}
+
+.atlas-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ha-text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 550;
+  min-inline-size: 40px;
+  min-block-size: 32px;
+  padding: 4px 12px;
+  border-radius: var(--ha-pill-radius);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+@media (pointer: coarse) {
+  .atlas-btn {
+    min-inline-size: 44px;
+    min-block-size: 40px;
+    padding: 6px 14px;
+  }
+}
+
+@media (hover: hover) {
+  .atlas-btn:hover {
+    background: color-mix(in oklab, var(--ha-text) 10%, transparent);
+  }
+}
+
+.atlas-btn[aria-pressed="true"] {
+  background: var(--ha-accent);
+  color: var(--ha-accent-contrast);
+  border-color: var(--ha-accent);
+}
+
+.atlas-btn:focus-visible,
+.entity-pin:focus-visible {
+  outline: 2px solid var(--ha-accent);
+  outline-offset: 2px;
+}
+
+.spatial-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.spatial-canvas[data-panning="true"] {
+  cursor: grabbing;
+}
+
+.spatial-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.spatial-layer-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-drag: none;
+  -webkit-user-drag: none;
+}
+
+.spatial-polygon-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.spatial-polygon-shape {
+  fill: color-mix(in oklab, var(--ha-accent) 18%, transparent);
+  stroke: var(--ha-accent);
+  stroke-width: 0.6;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.spatial-polygon-shape[data-selected="true"] {
+  fill: color-mix(in oklab, var(--ha-accent) 32%, transparent);
+  stroke-width: 1;
+}
+
+.interior-floor-overlay {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--ha-border);
+  background: var(--ha-surface-solid);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .interior-floor-overlay {
+    transition: opacity 120ms ease-out;
+  }
+}
+
+.entity-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  appearance: none;
+  border: 1.5px solid var(--ha-surface-solid);
+  background: var(--ha-surface-solid);
+  color: var(--ha-text);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 650;
+  min-inline-size: 26px;
+  min-block-size: 26px;
+  padding: 2px 8px;
+  border-radius: var(--ha-pill-radius);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  z-index: 4;
+}
+
+.entity-pin[data-home="true"] {
+  background: var(--ha-pin-home);
+  color: #ffffff;
+}
+
+.entity-pin[data-selected="true"] {
+  background: var(--ha-accent);
+  color: var(--ha-accent-contrast);
+  border-color: var(--ha-accent-contrast);
+  z-index: 6;
+}
+
+.entity-pin[data-edit-mode="true"] {
+  cursor: move;
+}
+
+.floor-switcher {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  z-index: 20;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--ha-radius);
+}
+
+.atlas-status-pill {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  z-index: 20;
+  padding: 8px 14px;
+  border-radius: var(--ha-radius);
+  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.atlas-loading,
+.atlas-error {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
+@media (forced-colors: active) {
+  .atlas-title-pill,
+  .atlas-toolbar,
+  .floor-switcher,
+  .atlas-status-pill,
+  .entity-pin {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid ButtonText;
+    box-shadow: none;
+  }
+
+  .atlas-btn {
+    border: 1px solid ButtonText;
+    color: ButtonText;
+  }
+
+  .atlas-btn[aria-pressed="true"],
+  .entity-pin[data-selected="true"] {
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+}
