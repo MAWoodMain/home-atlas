@@ -1,0 +1,67 @@
+{
+  "collection": "schedules",
+  "entities": [
+    {
+      "id": "sched-bins-refuse",
+      "collection": "schedules",
+      "title": "General Refuse Collection",
+      "shortLabel": "Black Bin",
+      "layerId": "street",
+      "position": { "x": 0.495, "y": 0.63 },
+      "category": "bins",
+      "tags": ["bins", "refuse", "fortnightly"],
+      "fields": {
+        "cadence": "Fortnightly (Week A)",
+        "collectionDay": "Wednesday 07:00",
+        "colour": "Black wheeled bin"
+      },
+      "haEntities": [
+        {
+          "entityId": "sensor.demo_next_black_bin",
+          "label": "Black Bin"
+        }
+      ],
+      "noteFile": "notes/bins.md",
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "sched-bins-recycling",
+      "collection": "schedules",
+      "title": "Mixed Recycling Collection",
+      "shortLabel": "Blue Bin",
+      "layerId": "street",
+      "position": { "x": 0.545, "y": 0.63 },
+      "category": "bins",
+      "tags": ["bins", "recycling", "fortnightly"],
+      "fields": {
+        "cadence": "Fortnightly (Week B)",
+        "collectionDay": "Wednesday 07:00",
+        "colour": "Blue wheeled bin + paper caddy"
+      },
+      "haEntities": [
+        {
+          "entityId": "sensor.demo_next_blue_bin",
+          "label": "Blue Bin"
+        }
+      ],
+      "noteFile": "notes/bins.md",
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "sched-bins-garden",
+      "collection": "schedules",
+      "title": "Garden Waste Collection",
+      "shortLabel": "Green Bin",
+      "layerId": "street",
+      "category": "bins",
+      "tags": ["bins", "garden", "seasonal"],
+      "fields": {
+        "cadence": "Fortnightly (Mar–Nov)",
+        "collectionDay": "Friday 07:30",
+        "colour": "Green wheeled bin"
+      },
+      "noteFile": "notes/bins.md",
+      "updatedAt": "2026-12-19T12:00:00Z"
+    }
+  ]
+}

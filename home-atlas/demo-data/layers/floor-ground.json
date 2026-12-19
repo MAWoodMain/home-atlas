@@ -1,0 +1,24 @@
+{
+  "id": "floor-ground",
+  "label": "Ground Floor",
+  "shortLabel": "Ground",
+  "kind": "child",
+  "parentLayerId": "street",
+  "parentEntityId": "house-14",
+  "levelGroup": "interior",
+  "floorOrder": 0,
+  "defaultOnZoomIn": false,
+  "dimensions": {
+    "width": 800,
+    "height": 600,
+    "scalePxPerMeter": 70
+  },
+  "asset": "assets/floor-ground.svg",
+  "anchor": {
+    "x": 0.525,
+    "y": 0.74,
+    "width": 0.14,
+    "height": 0.14,
+    "rotationDeg": 15
+  }
+}

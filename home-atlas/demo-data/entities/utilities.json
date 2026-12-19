@@ -1,0 +1,87 @@
+{
+  "collection": "utilities",
+  "entities": [
+    {
+      "id": "util-electricity",
+      "collection": "utilities",
+      "title": "Electricity & Consumer Unit",
+      "shortLabel": "Elec",
+      "layerId": "floor-ground",
+      "position": { "x": 0.908, "y": 0.352 },
+      "category": "electricity",
+      "tags": ["meter", "fuse-box", "solar"],
+      "fields": {
+        "provider": "Meadow Energy Co-op",
+        "accountRef": "MEC-1400-EL",
+        "location": "Utility room east wall (high cupboard)",
+        "tariff": "Day/Night EV Smart Tariff"
+      },
+      "haEntities": [
+        {
+          "entityId": "sensor.demo_electricity_power",
+          "label": "Grid Power",
+          "unitOverride": "W"
+        }
+      ],
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "util-gas",
+      "collection": "utilities",
+      "title": "Gas Boiler & Meter",
+      "shortLabel": "Gas",
+      "layerId": "floor-ground",
+      "position": { "x": 0.889, "y": 0.142 },
+      "category": "gas",
+      "tags": ["boiler", "heating", "meter"],
+      "fields": {
+        "provider": "Meadow Energy Co-op",
+        "accountRef": "MEC-1400-GAS",
+        "location": "Combi boiler in Utility NE corner; meter in exterior side box",
+        "tariff": "Standard Variable"
+      },
+      "haEntities": [
+        {
+          "entityId": "sensor.demo_gas_daily",
+          "label": "Gas Today",
+          "unitOverride": "kWh"
+        }
+      ],
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "util-water",
+      "collection": "utilities",
+      "title": "Mains Water & Stopcock",
+      "shortLabel": "Water",
+      "layerId": "floor-ground",
+      "position": { "x": 0.734, "y": 0.142 },
+      "category": "water",
+      "tags": ["stopcock", "water", "emergency"],
+      "fields": {
+        "provider": "Clearwater Regional",
+        "accountRef": "CWR-0014-W",
+        "location": "Internal stopcock behind utility washer; boundary valve at driveway apron",
+        "tariff": "Metered"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "util-broadband",
+      "collection": "utilities",
+      "title": "Fibre Broadband & LAN",
+      "shortLabel": "Fibre",
+      "layerId": "floor-ground",
+      "position": { "x": 0.613, "y": 0.817 },
+      "category": "internet",
+      "tags": ["fibre", "router", "home-assistant"],
+      "fields": {
+        "provider": "Oakwood Fibre",
+        "accountRef": "OF-900-14",
+        "location": "Under-stairs cupboard off Hallway",
+        "tariff": "900 Mbps Symmetric"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    }
+  ]
+}

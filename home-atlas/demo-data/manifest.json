@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "title": "14 Oakwood Close — Home Atlas",
+  "subtitle": "Oakwood Close, Meadowbrook, XX00 0XX (Demo)",
+  "defaultLayerId": "street",
+  "homeEntityId": "house-14",
+  "zoomTransitions": {
+    "peelStartScale": 2.8,
+    "peelFullScale": 4.2
+  },
+  "layers": [
+    "layers/street.json",
+    "layers/floor-upper.json",
+    "layers/floor-ground.json"
+  ],
+  "collections": [
+    {
+      "id": "houses",
+      "label": "Street & Neighbours",
+      "icon": "home",
+      "layerScope": "street",
+      "file": "entities/houses.json",
+      "fieldSchema": [
+        { "key": "houseNumber", "label": "House No.", "type": "text" },
+        { "key": "residents", "label": "Residents", "type": "text" },
+        { "key": "pets", "label": "Pets", "type": "text" },
+        { "key": "contact", "label": "Contact", "type": "text" },
+        { "key": "binArrangement", "label": "Bins & Access", "type": "text" }
+      ]
+    },
+    {
+      "id": "rooms",
+      "label": "Rooms & Fixtures",
+      "icon": "door-open",
+      "layerScope": "interior",
+      "file": "entities/rooms.json",
+      "fieldSchema": [
+        { "key": "floor", "label": "Floor", "type": "text" },
+        { "key": "dimensions", "label": "Dimensions", "type": "text" },
+        { "key": "keyFixtures", "label": "Key Fixtures", "type": "text" }
+      ]
+    },
+    {
+      "id": "utilities",
+      "label": "Utilities & Meters",
+      "icon": "zap",
+      "layerScope": "all",
+      "file": "entities/utilities.json",
+      "fieldSchema": [
+        { "key": "provider", "label": "Provider", "type": "text" },
+        { "key": "accountRef", "label": "Account Ref", "type": "text" },
+        { "key": "location", "label": "Location", "type": "text" },
+        { "key": "tariff", "label": "Tariff", "type": "text" }
+      ]
+    },
+    {
+      "id": "schedules",
+      "label": "Bins & Schedules",
+      "icon": "calendar",
+      "layerScope": "street",
+      "file": "entities/schedules.json",
+      "fieldSchema": [
+        { "key": "cadence", "label": "Cadence", "type": "text" },
+        { "key": "collectionDay", "label": "Collection Day", "type": "text" },
+        { "key": "colour", "label": "Bin Colour", "type": "text" }
+      ]
+    },
+    {
+      "id": "local",
+      "label": "Local Info",
+      "icon": "map-pin",
+      "layerScope": "street",
+      "file": "entities/local.json",
+      "fieldSchema": [
+        { "key": "address", "label": "Address", "type": "text" },
+        { "key": "phone", "label": "Phone", "type": "text" },
+        { "key": "hours", "label": "Hours", "type": "text" }
+      ]
+    }
+  ]
+}

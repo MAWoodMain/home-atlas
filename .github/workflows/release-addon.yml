@@ -1,0 +1,69 @@
+name: Release HA Add-on Images
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ha_arch: aarch64
+            platform: linux/arm64
+          - ha_arch: armv7
+            platform: linux/arm/v7
+          - ha_arch: amd64
+            platform: linux/amd64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read add-on version
+        id: addon_version
+        run: |
+          VERSION=$(grep -E '^version:' home-atlas/config.yaml | head -n1 | sed -E 's/^version:\s*"?([^"]+)"?/\1/' | tr -d '[:space:]')
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/mawoodmain/home-atlas-${{ matrix.ha_arch }}
+          tags: |
+            type=raw,value=${{ steps.addon_version.outputs.version }}
+            type=raw,value=latest
+            type=ref,event=tag
+
+      - name: Build and push add-on image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./home-atlas
+          file: ./home-atlas/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=home-atlas-${{ matrix.ha_arch }}
+          cache-to: type=gha,mode=max,scope=home-atlas-${{ matrix.ha_arch }}

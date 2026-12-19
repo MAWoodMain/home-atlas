@@ -1,0 +1,158 @@
+{
+  "collection": "houses",
+  "entities": [
+    {
+      "id": "house-2",
+      "collection": "houses",
+      "title": "2 Oakwood Close",
+      "shortLabel": "No. 2",
+      "layerId": "street",
+      "position": { "x": 0.15, "y": 0.26 },
+      "category": "neighbour",
+      "tags": ["neighbour", "north-side"],
+      "fields": {
+        "houseNumber": "2",
+        "residents": "Arthur & Brenda Vance",
+        "pets": "Pippin (corgi)",
+        "contact": "555-0102",
+        "binArrangement": "Stores bins beside garage"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "house-4",
+      "collection": "houses",
+      "title": "4 Oakwood Close",
+      "shortLabel": "No. 4",
+      "layerId": "street",
+      "position": { "x": 0.325, "y": 0.26 },
+      "category": "neighbour",
+      "tags": ["neighbour", "north-side"],
+      "fields": {
+        "houseNumber": "4",
+        "residents": "Tariq & Nadia Hassan",
+        "pets": "None",
+        "contact": "555-0104",
+        "binArrangement": "Shares garden waste bin with No. 6"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "house-6",
+      "collection": "houses",
+      "title": "6 Oakwood Close",
+      "shortLabel": "No. 6",
+      "layerId": "street",
+      "position": { "x": 0.5, "y": 0.26 },
+      "category": "neighbour",
+      "tags": ["neighbour", "north-side", "keys"],
+      "fields": {
+        "houseNumber": "6",
+        "residents": "Clara Evans",
+        "pets": "Miso & Tofu (cats)",
+        "contact": "555-0106",
+        "binArrangement": "Shares garden waste bin with No. 4"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "house-8",
+      "collection": "houses",
+      "title": "8 Oakwood Close",
+      "shortLabel": "No. 8",
+      "layerId": "street",
+      "position": { "x": 0.6875, "y": 0.25 },
+      "category": "neighbour",
+      "tags": ["neighbour", "cul-de-sac"],
+      "fields": {
+        "houseNumber": "8",
+        "residents": "Sam & Priya Patel, Leo (6)",
+        "pets": "Barnaby (golden retriever)",
+        "contact": "555-0108",
+        "binArrangement": "Keeps bins behind side gate"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "house-10",
+      "collection": "houses",
+      "title": "10 Oakwood Close",
+      "shortLabel": "No. 10",
+      "layerId": "street",
+      "position": { "x": 0.885, "y": 0.39 },
+      "category": "neighbour",
+      "tags": ["neighbour", "cul-de-sac"],
+      "fields": {
+        "houseNumber": "10",
+        "residents": "David & Ruth Morales",
+        "pets": "None",
+        "contact": "555-0110",
+        "binArrangement": "Leaves bins by turning circle verge"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "house-12",
+      "collection": "houses",
+      "title": "12 Oakwood Close",
+      "shortLabel": "No. 12",
+      "layerId": "street",
+      "position": { "x": 0.885, "y": 0.61 },
+      "category": "neighbour",
+      "tags": ["neighbour", "cul-de-sac", "parcel-drop"],
+      "fields": {
+        "houseNumber": "12",
+        "residents": "Hannah Lin & Owen Brooks",
+        "pets": "Bramble (tabby cat)",
+        "contact": "555-0112",
+        "binArrangement": "Regularly swaps parcel drop-offs with No. 14"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "house-14",
+      "collection": "houses",
+      "title": "14 Oakwood Close (Home)",
+      "shortLabel": "No. 14 (Home)",
+      "isHome": true,
+      "layerId": "street",
+      "position": { "x": 0.525, "y": 0.74 },
+      "category": "home",
+      "tags": ["home", "solar", "ev-charger"],
+      "fields": {
+        "houseNumber": "14",
+        "residents": "Jordan & Alex Mercer",
+        "pets": "Maple (spaniel)",
+        "contact": "555-0114",
+        "binArrangement": "Side alley beside utility door; postcode XX00 0XX"
+      },
+      "haEntities": [
+        {
+          "entityId": "sensor.demo_home_power",
+          "label": "Home Power",
+          "unitOverride": "W"
+        }
+      ],
+      "noteFile": "notes/house-14.md",
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "house-16",
+      "collection": "houses",
+      "title": "16 Oakwood Close",
+      "shortLabel": "No. 16",
+      "layerId": "street",
+      "position": { "x": 0.2625, "y": 0.74 },
+      "category": "neighbour",
+      "tags": ["neighbour", "south-side", "keys"],
+      "fields": {
+        "houseNumber": "16",
+        "residents": "Eleanor & Martin Finch",
+        "pets": "None",
+        "contact": "555-0116",
+        "binArrangement": "Holds our spare back-door key"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    }
+  ]
+}

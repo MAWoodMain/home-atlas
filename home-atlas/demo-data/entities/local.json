@@ -1,0 +1,50 @@
+{
+  "collection": "local",
+  "entities": [
+    {
+      "id": "local-gp",
+      "collection": "local",
+      "title": "Meadowbrook Health Centre",
+      "shortLabel": "GP Surgery",
+      "layerId": "street",
+      "category": "healthcare",
+      "tags": ["gp", "pharmacy", "local"],
+      "fields": {
+        "address": "18 High Street, Meadowbrook, XX00 0XX",
+        "phone": "555-0200",
+        "hours": "Mon–Fri 08:00–18:30"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "local-school",
+      "collection": "local",
+      "title": "Oakwood Primary School",
+      "shortLabel": "Primary School",
+      "layerId": "street",
+      "category": "school",
+      "tags": ["school", "local"],
+      "fields": {
+        "address": "Station Road, Meadowbrook, XX00 0XX",
+        "phone": "555-0215",
+        "hours": "Term time 08:45–15:15"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "local-plumber",
+      "collection": "local",
+      "title": "Brookside Heating & Plumbing",
+      "shortLabel": "Boiler Engineer",
+      "layerId": "street",
+      "category": "tradesperson",
+      "tags": ["boiler", "plumber", "emergency"],
+      "fields": {
+        "address": "Unit 4, Mill Lane, Meadowbrook",
+        "phone": "555-0244",
+        "hours": "Annual boiler service every October"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    }
+  ]
+}

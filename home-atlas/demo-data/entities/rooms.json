@@ -1,0 +1,168 @@
+{
+  "collection": "rooms",
+  "entities": [
+    {
+      "id": "room-master-bedroom",
+      "collection": "rooms",
+      "title": "Master Bedroom",
+      "shortLabel": "Master",
+      "layerId": "floor-upper",
+      "position": { "x": 0.269, "y": 0.292 },
+      "category": "bedroom",
+      "tags": ["upper-floor", "front"],
+      "fields": {
+        "floor": "Upper Floor",
+        "dimensions": "4.2m x 3.4m",
+        "keyFixtures": "Fitted wardrobes, loft hatch access"
+      },
+      "haEntities": [
+        { "entityId": "sensor.demo_master_temp", "label": "Temperature" }
+      ],
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "room-bedroom-2",
+      "collection": "rooms",
+      "title": "Bedroom 2",
+      "shortLabel": "Bed 2",
+      "layerId": "floor-upper",
+      "position": { "x": 0.719, "y": 0.292 },
+      "category": "bedroom",
+      "tags": ["upper-floor", "guest"],
+      "fields": {
+        "floor": "Upper Floor",
+        "dimensions": "4.4m x 3.4m",
+        "keyFixtures": "Guest double bed, radiator TRV"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "room-office",
+      "collection": "rooms",
+      "title": "Office / Study",
+      "shortLabel": "Office",
+      "layerId": "floor-upper",
+      "position": { "x": 0.219, "y": 0.725 },
+      "category": "study",
+      "tags": ["upper-floor", "network", "work"],
+      "fields": {
+        "floor": "Upper Floor",
+        "dimensions": "3.2m x 3.0m",
+        "keyFixtures": "Ethernet patch drop, dual monitor desk"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "room-landing",
+      "collection": "rooms",
+      "title": "Landing & Stairs",
+      "shortLabel": "Landing",
+      "layerId": "floor-upper",
+      "position": { "x": 0.506, "y": 0.725 },
+      "category": "circulation",
+      "tags": ["upper-floor", "smoke-alarm"],
+      "fields": {
+        "floor": "Upper Floor",
+        "dimensions": "2.4m x 3.0m",
+        "keyFixtures": "Interlinked smoke alarm, airing cupboard"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "room-bathroom",
+      "collection": "rooms",
+      "title": "Bathroom",
+      "shortLabel": "Bath",
+      "layerId": "floor-upper",
+      "position": { "x": 0.788, "y": 0.725 },
+      "category": "bathroom",
+      "tags": ["upper-floor", "plumbing"],
+      "fields": {
+        "floor": "Upper Floor",
+        "dimensions": "3.1m x 3.0m",
+        "keyFixtures": "Extractor fan isolator above door, thermostatic shower"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "room-kitchen",
+      "collection": "rooms",
+      "title": "Kitchen / Diner",
+      "shortLabel": "Kitchen",
+      "layerId": "floor-ground",
+      "position": { "x": 0.363, "y": 0.267 },
+      "category": "kitchen",
+      "tags": ["ground-floor", "appliances"],
+      "fields": {
+        "floor": "Ground Floor",
+        "dimensions": "6.1m x 2.9m",
+        "keyFixtures": "Induction hob isolator, dishwasher valve under sink"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "room-utility",
+      "collection": "rooms",
+      "title": "Utility & Boiler",
+      "shortLabel": "Utility",
+      "layerId": "floor-ground",
+      "position": { "x": 0.813, "y": 0.267 },
+      "category": "utility",
+      "tags": ["ground-floor", "boiler", "stopcock", "fuse-box"],
+      "fields": {
+        "floor": "Ground Floor",
+        "dimensions": "2.7m x 2.9m",
+        "keyFixtures": "Combi boiler, main stopcock behind washer, consumer unit"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "room-living",
+      "collection": "rooms",
+      "title": "Living Room",
+      "shortLabel": "Living",
+      "layerId": "floor-ground",
+      "position": { "x": 0.288, "y": 0.7 },
+      "category": "living",
+      "tags": ["ground-floor"],
+      "fields": {
+        "floor": "Ground Floor",
+        "dimensions": "4.6m x 3.4m",
+        "keyFixtures": "Main thermostat on hall wall, media conduit"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "room-hallway",
+      "collection": "rooms",
+      "title": "Hallway",
+      "shortLabel": "Hall",
+      "layerId": "floor-ground",
+      "position": { "x": 0.625, "y": 0.7 },
+      "category": "circulation",
+      "tags": ["ground-floor", "router"],
+      "fields": {
+        "floor": "Ground Floor",
+        "dimensions": "2.0m x 3.4m",
+        "keyFixtures": "Fibre ONT, Home Assistant Pi rack under stairs"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    },
+    {
+      "id": "room-porch",
+      "collection": "rooms",
+      "title": "Porch & Cloakroom",
+      "shortLabel": "Porch",
+      "layerId": "floor-ground",
+      "position": { "x": 0.838, "y": 0.7 },
+      "category": "entry",
+      "tags": ["ground-floor"],
+      "fields": {
+        "floor": "Ground Floor",
+        "dimensions": "2.2m x 3.4m",
+        "keyFixtures": "Downstairs WC, boot bench, doorbell chime"
+      },
+      "updatedAt": "2026-12-19T12:00:00Z"
+    }
+  ]
+}

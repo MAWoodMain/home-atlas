@@ -1,0 +1,24 @@
+{
+  "id": "floor-upper",
+  "label": "Upper Floor",
+  "shortLabel": "Upper",
+  "kind": "child",
+  "parentLayerId": "street",
+  "parentEntityId": "house-14",
+  "levelGroup": "interior",
+  "floorOrder": 1,
+  "defaultOnZoomIn": true,
+  "dimensions": {
+    "width": 800,
+    "height": 600,
+    "scalePxPerMeter": 70
+  },
+  "asset": "assets/floor-upper.svg",
+  "anchor": {
+    "x": 0.525,
+    "y": 0.74,
+    "width": 0.14,
+    "height": 0.14,
+    "rotationDeg": 15
+  }
+}

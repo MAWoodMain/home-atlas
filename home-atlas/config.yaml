@@ -1,0 +1,24 @@
+name: Home Atlas
+version: "0.1.0"
+slug: home_atlas
+description: Spatial home and neighbourhood atlas with semantic roof-peel zoom and Home Assistant integration
+url: https://github.com/MAWoodMain/home-atlas
+image: ghcr.io/mawoodmain/home-atlas-{arch}
+arch:
+  - aarch64
+  - armv7
+  - amd64
+init: false
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:home-map-marker
+panel_title: Home Atlas
+homeassistant_api: true
+map:
+  - homeassistant_config:rw
+options:
+  data_dir: /homeassistant/home-atlas
+  seed_demo_if_empty: true
+schema:
+  data_dir: str
+  seed_demo_if_empty: bool

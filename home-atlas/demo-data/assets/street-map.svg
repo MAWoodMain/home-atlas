@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <!-- Clean architectural map matching street-satellite.svg 1:1 -->
+  <rect width="800" height="600" fill="#eef1ea"/>
+
+  <!-- Garden plots -->
+  <rect x="52" y="40" width="136" height="220" rx="4" fill="#e1ecd6" stroke="#b9c7ac" stroke-width="1.5"/>
+  <rect x="192" y="40" width="136" height="220" rx="4" fill="#e1ecd6" stroke="#b9c7ac" stroke-width="1.5"/>
+  <rect x="332" y="40" width="136" height="220" rx="4" fill="#e1ecd6" stroke="#b9c7ac" stroke-width="1.5"/>
+  <polygon points="472,40 645,40 615,245 472,260" fill="#e1ecd6" stroke="#b9c7ac" stroke-width="1.5"/>
+  <polygon points="645,40 780,40 780,295 660,275 615,245" fill="#e1ecd6" stroke="#b9c7ac" stroke-width="1.5"/>
+  <polygon points="660,325 780,305 780,560 635,560 610,355" fill="#e1ecd6" stroke="#b9c7ac" stroke-width="1.5"/>
+  <polygon points="328,340 595,355 630,560 328,560" fill="#d9e8cb" stroke="#9db88a" stroke-width="2"/>
+  <rect x="128" y="340" width="196" height="220" rx="4" fill="#e1ecd6" stroke="#b9c7ac" stroke-width="1.5"/>
+  <rect x="20" y="340" width="104" height="220" rx="4" fill="#dce7d0" stroke="#b9c7ac" stroke-width="1.5"/>
+
+  <!-- Road pavements & casing -->
+  <path d="M 0 262 L 560 262 A 76 76 0 1 1 560 338 L 0 338 Z" fill="#d5d9df" stroke="#9aa4b2" stroke-width="1.5"/>
+  <!-- Road carriageway -->
+  <path d="M 0 270 L 558 270 A 68 68 0 1 1 558 330 L 0 330 Z" fill="#fff9e6" stroke="#adb6c2" stroke-width="1.2"/>
+  <circle cx="610" cy="300" r="18" fill="#e1ecd6" stroke="#adb6c2" stroke-width="1.5"/>
+
+  <!-- Street name -->
+  <text x="275" y="305" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" letter-spacing="3" fill="#6b7482">OAKWOOD CLOSE</text>
+
+  <!-- Driveways -->
+  <rect x="102" y="192" width="36" height="72" fill="#ebe7dc" stroke="#c8c2b4" stroke-width="1"/>
+  <rect x="242" y="192" width="36" height="72" fill="#ebe7dc" stroke="#c8c2b4" stroke-width="1"/>
+  <rect x="382" y="192" width="36" height="72" fill="#ebe7dc" stroke="#c8c2b4" stroke-width="1"/>
+  <polygon points="525,186 560,192 552,264 516,262" fill="#ebe7dc" stroke="#c8c2b4" stroke-width="1"/>
+  <polygon points="648,218 674,228 656,274 630,262" fill="#ebe7dc" stroke="#c8c2b4" stroke-width="1"/>
+  <polygon points="648,382 674,372 656,326 630,338" fill="#ebe7dc" stroke="#c8c2b4" stroke-width="1"/>
+  <polygon points="402,336 444,336 436,404 396,396" fill="#ebe7dc" stroke="#c8c2b4" stroke-width="1"/>
+  <rect x="192" y="336" width="36" height="74" fill="#ebe7dc" stroke="#c8c2b4" stroke-width="1"/>
+
+  <!-- Exact matching house footprints -->
+  <!-- House 2 -->
+  <g transform="translate(120 156)">
+    <rect x="-48" y="-36" width="96" height="72" rx="2" fill="#dcd6ca" stroke="#7d776c" stroke-width="1.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#4b473f">2</text>
+  </g>
+  <!-- House 4 -->
+  <g transform="translate(260 156)">
+    <rect x="-48" y="-36" width="96" height="72" rx="2" fill="#dcd6ca" stroke="#7d776c" stroke-width="1.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#4b473f">4</text>
+  </g>
+  <!-- House 6 -->
+  <g transform="translate(400 156)">
+    <rect x="-48" y="-36" width="96" height="72" rx="2" fill="#dcd6ca" stroke="#7d776c" stroke-width="1.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#4b473f">6</text>
+  </g>
+  <!-- House 8 -->
+  <g transform="translate(550 150) rotate(12)">
+    <rect x="-48" y="-36" width="96" height="72" rx="2" fill="#dcd6ca" stroke="#7d776c" stroke-width="1.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#4b473f">8</text>
+  </g>
+  <!-- House 10 -->
+  <g transform="translate(708 234) rotate(75)">
+    <rect x="-44" y="-33" width="88" height="66" rx="2" fill="#dcd6ca" stroke="#7d776c" stroke-width="1.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#4b473f">10</text>
+  </g>
+  <!-- House 12 -->
+  <g transform="translate(708 366) rotate(-75)">
+    <rect x="-44" y="-33" width="88" height="66" rx="2" fill="#dcd6ca" stroke="#7d776c" stroke-width="1.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#4b473f">12</text>
+  </g>
+  <!-- House 14 (HOME) -->
+  <g transform="translate(420 444) rotate(15)">
+    <rect x="-56" y="-42" width="112" height="84" rx="2" fill="#f7dab2" stroke="#c47221" stroke-width="2.2"/>
+    <text x="0" y="5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#7c420b">14</text>
+  </g>
+  <!-- House 16 -->
+  <g transform="translate(210 444)">
+    <rect x="-48" y="-36" width="96" height="72" rx="2" fill="#dcd6ca" stroke="#7d776c" stroke-width="1.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#4b473f">16</text>
+  </g>
+</svg>

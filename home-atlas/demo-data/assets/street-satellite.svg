@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <linearGradient id="lawnGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#436e36"/>
+      <stop offset="100%" stop-color="#355a2b"/>
+    </linearGradient>
+    <filter id="roofShadow" x="-15%" y="-15%" width="140%" height="140%">
+      <feDropShadow dx="4" dy="6" stdDeviation="4" flood-color="#0e170c" flood-opacity="0.45"/>
+    </filter>
+    <filter id="treeShadow" x="-20%" y="-20%" width="150%" height="150%">
+      <feDropShadow dx="3" dy="5" stdDeviation="3" flood-color="#0f1b0d" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+
+  <!-- Base ground -->
+  <rect width="800" height="600" fill="url(#lawnGrad)"/>
+
+  <!-- Garden plots (matching street-map.svg boundaries) -->
+  <!-- North plots -->
+  <rect x="52" y="40" width="136" height="220" rx="4" fill="#4f8140" stroke="#2f4f26" stroke-width="2"/>
+  <rect x="192" y="40" width="136" height="220" rx="4" fill="#4a793b" stroke="#2f4f26" stroke-width="2"/>
+  <rect x="332" y="40" width="136" height="220" rx="4" fill="#528542" stroke="#2f4f26" stroke-width="2"/>
+  <polygon points="472,40 645,40 615,245 472,260" fill="#4b7b3c" stroke="#2f4f26" stroke-width="2"/>
+  <!-- East plots -->
+  <polygon points="645,40 780,40 780,295 660,275 615,245" fill="#4d7d3e" stroke="#2f4f26" stroke-width="2"/>
+  <polygon points="660,325 780,305 780,560 635,560 610,355" fill="#49773a" stroke="#2f4f26" stroke-width="2"/>
+  <!-- South plots -->
+  <polygon points="328,340 595,355 630,560 328,560" fill="#548944" stroke="#2f4f26" stroke-width="2"/>
+  <rect x="128" y="340" width="196" height="220" rx="4" fill="#4c7d3d" stroke="#2f4f26" stroke-width="2"/>
+  <rect x="20" y="340" width="104" height="220" rx="4" fill="#3c6530" stroke="#2f4f26" stroke-width="2"/>
+
+  <!-- Patios & rear garden paths -->
+  <rect x="86" y="88" width="68" height="28" rx="2" fill="#9a9386" opacity="0.85"/>
+  <rect x="226" y="88" width="68" height="28" rx="2" fill="#a29b8e" opacity="0.85"/>
+  <rect x="366" y="88" width="68" height="28" rx="2" fill="#948d80" opacity="0.85"/>
+  <g transform="translate(420 444) rotate(15)">
+    <rect x="-46" y="48" width="92" height="26" rx="2" fill="#b3aa99" opacity="0.9"/>
+  </g>
+
+  <!-- Road pavements & kerbs -->
+  <path d="M 0 262 L 560 262 A 76 76 0 1 1 560 338 L 0 338 Z" fill="#a6a196"/>
+  <!-- Asphalt carriageway -->
+  <path d="M 0 270 L 558 270 A 68 68 0 1 1 558 330 L 0 330 Z" fill="#3a4048"/>
+  <!-- Road markings -->
+  <line x1="16" y1="300" x2="520" y2="300" stroke="#c8cdd4" stroke-width="2" stroke-dasharray="14 14" opacity="0.55"/>
+  <circle cx="610" cy="300" r="18" fill="#4f8140" stroke="#a6a196" stroke-width="3"/>
+
+  <!-- Driveways -->
+  <rect x="102" y="192" width="36" height="72" fill="#77736a"/>
+  <rect x="242" y="192" width="36" height="72" fill="#7c786e"/>
+  <rect x="382" y="192" width="36" height="72" fill="#747067"/>
+  <polygon points="525,186 560,192 552,264 516,262" fill="#77736a"/>
+  <polygon points="648,218 674,228 656,274 630,262" fill="#7b776d"/>
+  <polygon points="648,382 674,372 656,326 630,338" fill="#747067"/>
+  <polygon points="402,336 444,336 436,404 396,396" fill="#827d73"/>
+  <rect x="192" y="336" width="36" height="74" fill="#77736a"/>
+
+  <!-- House 2: center (120, 156), 96x72, rot 0 -->
+  <g transform="translate(120 156)" filter="url(#roofShadow)">
+    <rect x="-48" y="-36" width="96" height="72" rx="2" fill="#8a4b3b" stroke="#5b2e23" stroke-width="1.5"/>
+    <polygon points="-48,-36 48,-36 32,0 -32,0" fill="#9a5644"/>
+    <polygon points="-48,36 48,36 32,0 -32,0" fill="#773e30"/>
+    <line x1="-32" y1="0" x2="32" y2="0" stroke="#c88d7c" stroke-width="2.5"/>
+  </g>
+
+  <!-- House 4: center (260, 156), 96x72, rot 0 -->
+  <g transform="translate(260 156)" filter="url(#roofShadow)">
+    <rect x="-48" y="-36" width="96" height="72" rx="2" fill="#4f5966" stroke="#313942" stroke-width="1.5"/>
+    <polygon points="-48,-36 48,-36 32,0 -32,0" fill="#5e6978"/>
+    <polygon points="-48,36 48,36 32,0 -32,0" fill="#404954"/>
+    <line x1="-32" y1="0" x2="32" y2="0" stroke="#8b96a6" stroke-width="2.5"/>
+  </g>
+
+  <!-- House 6: center (400, 156), 96x72, rot 0 -->
+  <g transform="translate(400 156)" filter="url(#roofShadow)">
+    <rect x="-48" y="-36" width="96" height="72" rx="2" fill="#805344" stroke="#533328" stroke-width="1.5"/>
+    <polygon points="-48,-36 48,-36 32,0 -32,0" fill="#926151"/>
+    <polygon points="-48,36 48,36 32,0 -32,0" fill="#6d4538"/>
+    <line x1="-32" y1="0" x2="32" y2="0" stroke="#be9283" stroke-width="2.5"/>
+  </g>
+
+  <!-- House 8: center (550, 150), 96x72, rot 12 -->
+  <g transform="translate(550 150) rotate(12)" filter="url(#roofShadow)">
+    <rect x="-48" y="-36" width="96" height="72" rx="2" fill="#555f6b" stroke="#353d46" stroke-width="1.5"/>
+    <polygon points="-48,-36 48,-36 32,0 -32,0" fill="#65707d"/>
+    <polygon points="-48,36 48,36 32,0 -32,0" fill="#464f5a"/>
+    <line x1="-32" y1="0" x2="32" y2="0" stroke="#96a1ae" stroke-width="2.5"/>
+  </g>
+
+  <!-- House 10: center (708, 234), 88x66, rot 75 -->
+  <g transform="translate(708 234) rotate(75)" filter="url(#roofShadow)">
+    <rect x="-44" y="-33" width="88" height="66" rx="2" fill="#8f533e" stroke="#5d3324" stroke-width="1.5"/>
+    <polygon points="-44,-33 44,-33 28,0 -28,0" fill="#a2614b"/>
+    <polygon points="-44,33 44,33 28,0 -28,0" fill="#7a4431"/>
+    <line x1="-28" y1="0" x2="28" y2="0" stroke="#cc9582" stroke-width="2.5"/>
+  </g>
+
+  <!-- House 12: center (708, 366), 88x66, rot -75 -->
+  <g transform="translate(708 366) rotate(-75)" filter="url(#roofShadow)">
+    <rect x="-44" y="-33" width="88" height="66" rx="2" fill="#4e5865" stroke="#313942" stroke-width="1.5"/>
+    <polygon points="-44,-33 44,-33 28,0 -28,0" fill="#5e6978"/>
+    <polygon points="-44,33 44,33 28,0 -28,0" fill="#404954"/>
+    <line x1="-28" y1="0" x2="28" y2="0" stroke="#8e99a8" stroke-width="2.5"/>
+  </g>
+
+  <!-- House 14 (HOME): center (420, 444), 112x84, rot 15 -->
+  <g transform="translate(420 444) rotate(15)" filter="url(#roofShadow)">
+    <rect x="-56" y="-42" width="112" height="84" rx="2" fill="#465568" stroke="#283340" stroke-width="1.8"/>
+    <polygon points="-56,-42 56,-42 38,0 -38,0" fill="#57687e"/>
+    <polygon points="-56,42 56,42 38,0 -38,0" fill="#374454"/>
+    <line x1="-38" y1="0" x2="38" y2="0" stroke="#9eb1c7" stroke-width="3"/>
+    <!-- Skylight + solar panel accents -->
+    <rect x="-26" y="-28" width="22" height="14" rx="1" fill="#223244" stroke="#7c96b4" stroke-width="1"/>
+    <rect x="6" y="-28" width="22" height="14" rx="1" fill="#223244" stroke="#7c96b4" stroke-width="1"/>
+    <rect x="-12" y="14" width="14" height="10" rx="1" fill="#82a2be" opacity="0.8"/>
+  </g>
+
+  <!-- House 16: center (210, 444), 96x72, rot 0 -->
+  <g transform="translate(210 444)" filter="url(#roofShadow)">
+    <rect x="-48" y="-36" width="96" height="72" rx="2" fill="#8b4d3c" stroke="#5b2f24" stroke-width="1.5"/>
+    <polygon points="-48,-36 48,-36 32,0 -32,0" fill="#9c5947"/>
+    <polygon points="-48,36 48,36 32,0 -32,0" fill="#774031"/>
+    <line x1="-32" y1="0" x2="32" y2="0" stroke="#c88d7c" stroke-width="2.5"/>
+  </g>
+
+  <!-- Trees & foliage -->
+  <g filter="url(#treeShadow)">
+    <circle cx="42" cy="82" r="22" fill="#2b5224"/>
+    <circle cx="36" cy="76" r="16" fill="#3b6b31"/>
+    <circle cx="62" cy="224" r="16" fill="#2f5a27"/>
+    <circle cx="188" cy="74" r="18" fill="#2e5626"/>
+    <circle cx="328" cy="78" r="17" fill="#36642c"/>
+    <circle cx="478" cy="72" r="20" fill="#2a5023"/>
+    <circle cx="754" cy="110" r="22" fill="#2f5927"/>
+    <circle cx="756" cy="496" r="24" fill="#2b5224"/>
+    <circle cx="576" cy="518" r="22" fill="#34612b"/>
+    <circle cx="582" cy="512" r="15" fill="#437837"/>
+    <circle cx="324" cy="524" r="19" fill="#2e5826"/>
+    <circle cx="82" cy="420" r="26" fill="#294e22"/>
+    <circle cx="76" cy="414" r="18" fill="#3a6a30"/>
+    <circle cx="66" cy="512" r="22" fill="#2f5927"/>
+  </g>
+</svg>

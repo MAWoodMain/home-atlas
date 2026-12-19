@@ -1,0 +1,24 @@
+{
+  "id": "street",
+  "label": "Oakwood Close",
+  "kind": "base",
+  "levelGroup": "exterior",
+  "dimensions": {
+    "width": 800,
+    "height": 600,
+    "scalePxPerMeter": 14.5
+  },
+  "defaultVariantId": "satellite",
+  "variants": [
+    {
+      "id": "satellite",
+      "label": "Satellite",
+      "asset": "assets/street-satellite.svg"
+    },
+    {
+      "id": "map",
+      "label": "Map",
+      "asset": "assets/street-map.svg"
+    }
+  ]
+}
