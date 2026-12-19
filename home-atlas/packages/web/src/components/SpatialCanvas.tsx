@@ -61,6 +61,45 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function computeDraggedPinPosition(
+  drag: PinDragState,
+  clientX: number,
+  clientY: number,
+  fitScale: number,
+  baseWidth: number,
+  baseHeight: number,
+  viewportScale: number
+): EntityPosition {
+  const effectiveScale = fitScale * viewportScale;
+  if (effectiveScale <= 0 || baseWidth <= 0 || baseHeight <= 0) {
+    return clampNormalized(drag.startPos);
+  }
+
+  const dxStage = (clientX - drag.startClientX) / effectiveScale;
+  const dyStage = (clientY - drag.startClientY) / effectiveScale;
+
+  let dxNorm: number;
+  let dyNorm: number;
+
+  if (drag.isInterior && drag.anchor && drag.anchor.width > 0 && drag.anchor.height > 0) {
+    const rad = (-drag.anchor.rotationDeg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const localDx = dxStage * cos - dyStage * sin;
+    const localDy = dxStage * sin + dyStage * cos;
+    dxNorm = localDx / (drag.anchor.width * baseWidth);
+    dyNorm = localDy / (drag.anchor.height * baseHeight);
+  } else {
+    dxNorm = dxStage / baseWidth;
+    dyNorm = dyStage / baseHeight;
+  }
+
+  return clampNormalized({
+    x: drag.startPos.x + dxNorm,
+    y: drag.startPos.y + dyNorm
+  });
+}
+
 export function getStreetViewport(): ViewportState {
   return { scale: 1, centerX: 0.5, centerY: 0.5 };
 }
@@ -128,7 +167,15 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
     } | null>(null);
 
     const viewportRef = useRef<ViewportState>(viewport);
-    viewportRef.current = viewport;
+    const prevViewportPropRef = useRef<ViewportState>(viewport);
+    if (
+      prevViewportPropRef.current.scale !== viewport.scale ||
+      prevViewportPropRef.current.centerX !== viewport.centerX ||
+      prevViewportPropRef.current.centerY !== viewport.centerY
+    ) {
+      prevViewportPropRef.current = viewport;
+      viewportRef.current = viewport;
+    }
 
     const onViewportChangeRef = useRef(onViewportChange);
     onViewportChangeRef.current = onViewportChange;
@@ -144,12 +191,16 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
       ref,
       () => ({
         zoomToStreet: () => {
+          const nextViewport = getStreetViewport();
+          viewportRef.current = nextViewport;
           onFloorOverrideChange?.("auto");
-          onViewportChangeRef.current(getStreetViewport());
+          onViewportChangeRef.current(nextViewport);
         },
         zoomToHome: () => {
+          const nextViewport = getHomeViewport(bootstrap);
+          viewportRef.current = nextViewport;
           onFloorOverrideChange?.("auto");
-          onViewportChangeRef.current(getHomeViewport(bootstrap));
+          onViewportChangeRef.current(nextViewport);
         }
       }),
       [bootstrap, onFloorOverrideChange]
@@ -240,7 +291,13 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
         const worldX = (px - curTx) / (bw * curEffective);
         const worldY = (py - curTy) / (bh * curEffective);
 
-        const clampedDelta = clamp(e.deltaY, -250, 250);
+        const deltaMultiplier =
+          e.deltaMode === WheelEvent.DOM_DELTA_LINE
+            ? 24
+            : e.deltaMode === WheelEvent.DOM_DELTA_PAGE
+              ? 250
+              : 1;
+        const clampedDelta = clamp(e.deltaY * deltaMultiplier, -250, 250);
         const zoomFactor = Math.pow(1.0018, -clampedDelta);
         const nextScale = clamp(curViewport.scale * zoomFactor, MIN_SCALE, MAX_SCALE);
         const nextEffective = curFit * nextScale;
@@ -256,11 +313,13 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
           1
         );
 
-        onViewportChangeRef.current({
+        const nextViewport: ViewportState = {
           scale: nextScale,
           centerX: nextCenterX,
           centerY: nextCenterY
-        });
+        };
+        viewportRef.current = nextViewport;
+        onViewportChangeRef.current(nextViewport);
       };
 
       el.addEventListener("wheel", handleWheel, { passive: false });
@@ -271,6 +330,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
 
     // Canvas pointer pan & 2-finger pinch zoom
     const handleCanvasPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+      suppressClickIdRef.current = null;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest(".entity-pin")) return;
@@ -302,11 +362,13 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
         pointers.set(e.pointerId, nextPt);
         if (dx === 0 && dy === 0) return;
 
-        onViewportChangeRef.current({
+        const nextViewport: ViewportState = {
           scale: curViewport.scale,
           centerX: clamp(curViewport.centerX - dx / (bw * curEffective), 0, 1),
           centerY: clamp(curViewport.centerY - dy / (bh * curEffective), 0, 1)
-        });
+        };
+        viewportRef.current = nextViewport;
+        onViewportChangeRef.current(nextViewport);
         return;
       }
 
@@ -340,11 +402,13 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
         const nextScale = clamp(curViewport.scale * (nextDist / prevDist), MIN_SCALE, MAX_SCALE);
         const nextEffective = curFit * nextScale;
 
-        onViewportChangeRef.current({
+        const nextViewport: ViewportState = {
           scale: nextScale,
           centerX: clamp(worldX - (pxNext - containerWidth / 2) / (bw * nextEffective), 0, 1),
           centerY: clamp(worldY - (pyNext - containerHeight / 2) / (bh * nextEffective), 0, 1)
-        });
+        };
+        viewportRef.current = nextViewport;
+        onViewportChangeRef.current(nextViewport);
       }
     }, []);
 
@@ -373,29 +437,15 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
         }
         drag.moved = true;
 
-        const dxStage = dxScreen / curEffective;
-        const dyStage = dyScreen / curEffective;
-
-        let dxNorm: number;
-        let dyNorm: number;
-
-        if (drag.isInterior && drag.anchor && drag.anchor.width > 0 && drag.anchor.height > 0) {
-          const rad = (-drag.anchor.rotationDeg * Math.PI) / 180;
-          const cos = Math.cos(rad);
-          const sin = Math.sin(rad);
-          const localDx = dxStage * cos - dyStage * sin;
-          const localDy = dxStage * sin + dyStage * cos;
-          dxNorm = localDx / (drag.anchor.width * bw);
-          dyNorm = localDy / (drag.anchor.height * bh);
-        } else {
-          dxNorm = dxStage / bw;
-          dyNorm = dyStage / bh;
-        }
-
-        const nextPos = clampNormalized({
-          x: drag.startPos.x + dxNorm,
-          y: drag.startPos.y + dyNorm
-        });
+        const nextPos = computeDraggedPinPosition(
+          drag,
+          e.clientX,
+          e.clientY,
+          curFit,
+          bw,
+          bh,
+          viewportRef.current.scale
+        );
 
         setDragPreview({ entityId: drag.entity.id, pos: nextPos });
       };
@@ -407,31 +457,17 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
         pinDragRef.current = null;
         if (drag.moved) {
           const { fitScale: curFit, baseWidth: bw, baseHeight: bh } = metricsRef.current;
-          const curEffective = curFit * viewportRef.current.scale;
           const clientX = Number.isFinite(e.clientX) ? e.clientX : drag.startClientX;
           const clientY = Number.isFinite(e.clientY) ? e.clientY : drag.startClientY;
-          const dxStage = curEffective > 0 ? (clientX - drag.startClientX) / curEffective : 0;
-          const dyStage = curEffective > 0 ? (clientY - drag.startClientY) / curEffective : 0;
-
-          let dxNorm: number;
-          let dyNorm: number;
-          if (drag.isInterior && drag.anchor && drag.anchor.width > 0 && drag.anchor.height > 0) {
-            const rad = (-drag.anchor.rotationDeg * Math.PI) / 180;
-            const cos = Math.cos(rad);
-            const sin = Math.sin(rad);
-            const localDx = dxStage * cos - dyStage * sin;
-            const localDy = dxStage * sin + dyStage * cos;
-            dxNorm = localDx / (drag.anchor.width * bw);
-            dyNorm = localDy / (drag.anchor.height * bh);
-          } else {
-            dxNorm = dxStage / bw;
-            dyNorm = dyStage / bh;
-          }
-
-          const finalPos = clampNormalized({
-            x: drag.startPos.x + dxNorm,
-            y: drag.startPos.y + dyNorm
-          });
+          const finalPos = computeDraggedPinPosition(
+            drag,
+            clientX,
+            clientY,
+            curFit,
+            bw,
+            bh,
+            viewportRef.current.scale
+          );
 
           suppressClickIdRef.current = drag.entity.id;
           setDragPreview(null);
@@ -441,13 +477,21 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
         }
       };
 
+      const handleWindowCancel = (e: PointerEvent) => {
+        const drag = pinDragRef.current;
+        if (!drag || e.pointerId !== drag.pointerId) return;
+
+        pinDragRef.current = null;
+        setDragPreview(null);
+      };
+
       window.addEventListener("pointermove", handleWindowMove);
       window.addEventListener("pointerup", handleWindowUp);
-      window.addEventListener("pointercancel", handleWindowUp);
+      window.addEventListener("pointercancel", handleWindowCancel);
       return () => {
         window.removeEventListener("pointermove", handleWindowMove);
         window.removeEventListener("pointerup", handleWindowUp);
-        window.removeEventListener("pointercancel", handleWindowUp);
+        window.removeEventListener("pointercancel", handleWindowCancel);
       };
     }, []);
 
@@ -458,6 +502,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
         isInterior: boolean,
         anchor?: LayerAnchor
       ) => {
+        suppressClickIdRef.current = null;
         if (!editMode || !entity.position) return;
         if (e.pointerType === "mouse" && e.button !== 0) return;
         e.stopPropagation();

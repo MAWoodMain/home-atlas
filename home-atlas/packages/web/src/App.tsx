@@ -240,6 +240,7 @@ export function App() {
         activeFloorId={activeFloorId}
         floorOverride={floorOverride}
         peelProgress={peelState.peelProgress}
+        isHomeFocused={peelState.isHomeFocused}
         onSelectRoof={() => setFloorOverride("roof")}
         onSelectFloor={(floorId) => {
           setActiveFloorId(floorId);

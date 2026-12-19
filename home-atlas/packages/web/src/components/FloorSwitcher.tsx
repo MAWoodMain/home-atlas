@@ -7,6 +7,7 @@ export interface FloorSwitcherProps {
   activeFloorId: string | null;
   floorOverride: FloorOverride;
   peelProgress: number;
+  isHomeFocused: boolean;
   visible?: boolean;
   onSelectRoof: () => void;
   onSelectFloor: (floorId: string) => void;
@@ -17,11 +18,13 @@ export function FloorSwitcher({
   activeFloorId,
   floorOverride,
   peelProgress,
+  isHomeFocused,
   visible,
   onSelectRoof,
   onSelectFloor
 }: FloorSwitcherProps) {
-  const isVisible = visible ?? (peelProgress > 0.05 || floorOverride !== "auto");
+  const isVisible =
+    isHomeFocused && (visible ?? (peelProgress > 0.05 || floorOverride !== "auto"));
   if (!isVisible) {
     return null;
   }

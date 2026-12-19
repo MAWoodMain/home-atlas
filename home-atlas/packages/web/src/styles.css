@@ -219,7 +219,6 @@ body,
   height: 100%;
   object-fit: fill;
   pointer-events: none;
-  user-drag: none;
   -webkit-user-drag: none;
 }
 
@@ -283,7 +282,7 @@ body,
 
 .entity-pin[data-home="true"] {
   background: var(--ha-pin-home);
-  color: #ffffff;
+  color: light-dark(#ffffff, #1a0d05);
 }
 
 .entity-pin[data-selected="true"] {
