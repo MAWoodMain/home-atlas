@@ -137,10 +137,44 @@ describe("DataPackStore", () => {
     expect(validAsset).toBe(path.join(dataDir, "assets", "street-satellite.svg"));
 
     await expect(store.readNote("../manifest.json")).rejects.toBeInstanceOf(SafePathError);
+    await expect(store.readNote(".secret.md")).rejects.toBeInstanceOf(SafePathError);
     await expect(store.readNote("sub/house-14.md")).rejects.toBeInstanceOf(SafePathError);
     await expect(store.readNote("notes.txt")).rejects.toBeInstanceOf(SafePathError);
     await expect(store.writeNote("../evil.md", "boom")).rejects.toBeInstanceOf(SafePathError);
+    await expect(store.writeNote(".hidden.md", "boom")).rejects.toBeInstanceOf(SafePathError);
     await expect(store.readNote("missing-note.md")).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("rejects symlinks inside notes/ pointing outside notes/ with SafePathError", async () => {
+    const outsideNote = path.join(tempRoot, "outside-secret.md");
+    await fs.writeFile(outsideNote, "# Outside Secret\n", "utf8");
+    const noteLink = path.join(dataDir, "notes", "escape.md");
+    await fs.symlink(outsideNote, noteLink);
+
+    await expect(store.resolveNotePathVerified("escape.md")).rejects.toThrowError(SafePathError);
+    await expect(store.readNote("escape.md")).rejects.toMatchObject({
+      code: "SAFE_PATH_ERROR",
+      statusCode: 403
+    });
+    await expect(store.writeNote("escape.md", "overwrite")).rejects.toMatchObject({
+      code: "SAFE_PATH_ERROR",
+      statusCode: 403
+    });
+    expect(await fs.readFile(outsideNote, "utf8")).toBe("# Outside Secret\n");
+
+    const notesDirLinkRoot = path.join(tempRoot, "symlink-notes-data");
+    await fs.cp(DEMO_DATA_DIR, notesDirLinkRoot, { recursive: true });
+    await fs.rm(path.join(notesDirLinkRoot, "notes"), { recursive: true, force: true });
+    const outsideNotesDir = path.join(tempRoot, "outside-notes-dir");
+    await fs.mkdir(outsideNotesDir, { recursive: true });
+    await fs.writeFile(path.join(outsideNotesDir, "leak.md"), "# Leak\n", "utf8");
+    await fs.symlink(outsideNotesDir, path.join(notesDirLinkRoot, "notes"));
+
+    const symlinkStore = new DataPackStore(notesDirLinkRoot);
+    await expect(symlinkStore.readNote("leak.md")).rejects.toMatchObject({
+      code: "SAFE_PATH_ERROR",
+      statusCode: 403
+    });
   });
 
   it("reads and writes valid Markdown notes atomically", async () => {

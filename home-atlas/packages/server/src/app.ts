@@ -31,6 +31,23 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function getClientErrorStatus(err: unknown): number | null {
+  if (!isPlainObject(err) && !(err instanceof Error)) {
+    return null;
+  }
+  const record = err as { status?: unknown; statusCode?: unknown };
+  const raw =
+    typeof record.status === "number"
+      ? record.status
+      : typeof record.statusCode === "number"
+        ? record.statusCode
+        : null;
+  if (raw !== null && Number.isInteger(raw) && raw >= 400 && raw <= 499) {
+    return raw;
+  }
+  return null;
+}
+
 function parseEntityIdsQuery(rawIds: unknown): string[] {
   if (rawIds === undefined || rawIds === null) return [];
   const rawList = Array.isArray(rawIds) ? rawIds : [rawIds];
@@ -79,13 +96,13 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
     const rawSplat = (req.params as { splat?: string | string[] }).splat;
     const relPath = Array.isArray(rawSplat) ? rawSplat.join("/") : (rawSplat ?? "");
 
-    const absPath = await store.resolveAssetPathVerified(relPath);
+    const { root, relPath: safeRelPath, absPath } = await store.resolveAssetPathVerified(relPath);
     const stat = await fs.stat(absPath).catch(() => null);
     if (!stat || !stat.isFile()) {
       throw new NotFoundError(`Asset not found: ${relPath}`);
     }
 
-    res.sendFile(absPath, { dotfiles: "deny" }, (err) => {
+    res.sendFile(safeRelPath, { root, dotfiles: "deny" }, (err) => {
       if (err) next(err);
     });
   });
@@ -222,13 +239,17 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
         next();
         return;
       }
-      res.sendFile(indexHtmlPath, (err) => {
+      res.sendFile("index.html", { root: resolvedWebDist }, (err) => {
         if (err) next(err);
       });
     });
   }
 
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
     if (err instanceof SafePathError) {
       res.status(err.statusCode).json({ error: err.message, code: err.code });
       return;
@@ -254,8 +275,21 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
       return;
     }
 
-    const message = err instanceof Error ? err.message : "Internal server error";
-    res.status(500).json({ error: message, code: "INTERNAL_ERROR" });
+    const clientStatus = getClientErrorStatus(err);
+    if (clientStatus !== null) {
+      const message = err instanceof Error && err.message ? err.message : "Request error";
+      const code =
+        (isPlainObject(err) || err instanceof Error) &&
+        typeof (err as { type?: unknown }).type === "string"
+          ? (err as { type: string }).type
+          : err instanceof Error
+            ? err.name
+            : "CLIENT_ERROR";
+      res.status(clientStatus).json({ error: message, code });
+      return;
+    }
+
+    res.status(500).json({ error: "Internal server error", code: "INTERNAL_ERROR" });
   });
 
   const close = async (): Promise<void> => {

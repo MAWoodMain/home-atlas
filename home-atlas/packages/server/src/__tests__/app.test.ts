@@ -149,12 +149,103 @@ describe("Home Atlas Express API", () => {
     const noteTraversalGet = await fetch(`${srv.baseUrl}/api/notes/..%2Fmanifest.json`);
     expect(noteTraversalGet.status).toBe(400);
 
+    const noteDotfileGet = await fetch(`${srv.baseUrl}/api/notes/.secret.md`);
+    expect(noteDotfileGet.status).toBe(400);
+
     const noteBadExtPut = await fetch(`${srv.baseUrl}/api/notes/evil.txt`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ content: "nope" })
     });
     expect(noteBadExtPut.status).toBe(400);
+
+    // Symlink inside notes/ pointing outside notes/ must return 403
+    const outsideNote = path.join(tempRoot, "outside-secret.md");
+    await fs.writeFile(outsideNote, "# Secret\n", "utf8");
+    await fs.symlink(outsideNote, path.join(dataDir, "notes", "escape.md"));
+
+    const noteSymlinkGet = await fetch(`${srv.baseUrl}/api/notes/escape.md`);
+    expect(noteSymlinkGet.status).toBe(403);
+    const noteSymlinkPut = await fetch(`${srv.baseUrl}/api/notes/escape.md`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: "overwrite" })
+    });
+    expect(noteSymlinkPut.status).toBe(403);
+  });
+
+  it("serves assets under dot-prefixed DATA_DIR while rejecting dotfiles with 403", async () => {
+    const hiddenDataDir = path.join(tempRoot, ".hidden-data-dir", "data");
+    const hiddenWebDistDir = path.join(tempRoot, ".hidden-web-dist");
+    await fs.cp(DEMO_DATA_DIR, hiddenDataDir, { recursive: true });
+    await fs.writeFile(path.join(hiddenDataDir, "assets", ".secret"), "top-secret", "utf8");
+    await fs.mkdir(hiddenWebDistDir, { recursive: true });
+    await fs.writeFile(
+      path.join(hiddenWebDistDir, "index.html"),
+      "<!doctype html><html><body>Hidden Dist Atlas</body></html>",
+      "utf8"
+    );
+
+    const instance = await createApp({
+      dataDir: hiddenDataDir,
+      webDistDir: hiddenWebDistDir,
+      haClient: new HomeAssistantClient({ supervisorToken: "", haUrl: "", haToken: "" }),
+      enableWatcher: false
+    });
+    cleanups.push(instance.close);
+
+    const srv = await startHttpServer(instance.app);
+    cleanups.push(srv.close);
+
+    const assetRes = await fetch(`${srv.baseUrl}/api/assets/street-satellite.svg`);
+    expect(assetRes.status).toBe(200);
+    expect(await assetRes.text()).toContain("<svg");
+
+    const dotfileRes = await fetch(`${srv.baseUrl}/api/assets/.secret`);
+    expect(dotfileRes.status).toBe(403);
+    const dotfileBody = (await dotfileRes.json()) as { error: string };
+    expect(dotfileBody.error).toBeTruthy();
+
+    const spaRes = await fetch(`${srv.baseUrl}/nested/route`);
+    expect(spaRes.status).toBe(200);
+    expect(await spaRes.text()).toContain("Hidden Dist Atlas");
+  });
+
+  it("returns 413 for oversized JSON payloads and sanitizes unexpected 500 errors", async () => {
+    const throwingHaClient = {
+      isConfigured: () => {
+        throw new Error("Sensitive internal token details");
+      },
+      fetchStates: async () => ({ connected: false, states: {} })
+    } as unknown as HomeAssistantClient;
+
+    const instance = await createApp({
+      dataDir,
+      haClient: throwingHaClient,
+      enableWatcher: false
+    });
+    cleanups.push(instance.close);
+
+    const srv = await startHttpServer(instance.app);
+    cleanups.push(srv.close);
+
+    const largeValue = "a".repeat(2 * 1024 * 1024 + 1024);
+    const payloadTooLargeRes = await fetch(`${srv.baseUrl}/api/entities/houses`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ data: largeValue })
+    });
+    expect(payloadTooLargeRes.status).toBe(413);
+    const tooLargeJson = (await payloadTooLargeRes.json()) as { error: string };
+    expect(tooLargeJson.error).toBeTruthy();
+
+    const internalErrRes = await fetch(`${srv.baseUrl}/api/bootstrap`);
+    expect(internalErrRes.status).toBe(500);
+    const internalErrJson = (await internalErrRes.json()) as { error: string; code: string };
+    expect(internalErrJson).toEqual({
+      error: "Internal server error",
+      code: "INTERNAL_ERROR"
+    });
   });
 
   it("handles entity CRUD, layer anchor calibration, and notes GET/PUT", async () => {

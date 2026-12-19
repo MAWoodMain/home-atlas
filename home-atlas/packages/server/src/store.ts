@@ -14,7 +14,7 @@ import {
   validateManifest
 } from "@home-atlas/shared";
 
-const SAFE_NOTE_NAME_REGEX = /^[a-zA-Z0-9._-]+\.md$/;
+const SAFE_NOTE_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]*\.md$/;
 
 export class SafePathError extends Error {
   readonly code = "SAFE_PATH_ERROR";
@@ -53,6 +53,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isStrictlyContained(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return Boolean(
+    relative && relative !== "." && !relative.startsWith("..") && !path.isAbsolute(relative)
+  );
+}
+
 function resolveContainedPath(
   rootDir: string,
   relPath: string,
@@ -74,8 +81,7 @@ function resolveContainedPath(
 
   const resolvedRoot = path.resolve(rootDir);
   const resolvedTarget = path.resolve(resolvedRoot, relPath);
-  const relative = path.relative(resolvedRoot, resolvedTarget);
-  if (!relative || relative === "." || relative.startsWith("..") || path.isAbsolute(relative)) {
+  if (!isStrictlyContained(resolvedRoot, resolvedTarget)) {
     throw new SafePathError("Resolved path escapes allowed directory", statusOnEscape);
   }
   return resolvedTarget;
@@ -115,14 +121,28 @@ export class DataPackStore {
     return resolveContainedPath(assetsRoot, relPath, 403);
   }
 
-  async resolveAssetPathVerified(relPath: string): Promise<string> {
+  async resolveAssetPathVerified(
+    relPath: string
+  ): Promise<{ root: string; relPath: string; absPath: string }> {
     const candidate = this.resolveAssetPath(relPath);
     const assetsRoot = path.resolve(this.dataDir, "assets");
+
+    let realDataDir: string;
+    try {
+      realDataDir = await fs.realpath(this.dataDir);
+    } catch {
+      throw new NotFoundError("Data directory not found");
+    }
+
     let realAssetsRoot: string;
     try {
       realAssetsRoot = await fs.realpath(assetsRoot);
     } catch {
       throw new NotFoundError("Assets directory not found");
+    }
+
+    if (!isStrictlyContained(realDataDir, realAssetsRoot)) {
+      throw new SafePathError("Resolved assets directory escapes data directory", 403);
     }
 
     let realCandidate: string;
@@ -132,11 +152,15 @@ export class DataPackStore {
       throw new NotFoundError(`Asset not found: ${relPath}`);
     }
 
-    const relative = path.relative(realAssetsRoot, realCandidate);
-    if (!relative || relative === "." || relative.startsWith("..") || path.isAbsolute(relative)) {
+    if (!isStrictlyContained(realAssetsRoot, realCandidate)) {
       throw new SafePathError("Resolved asset symlink escapes assets directory", 403);
     }
-    return realCandidate;
+
+    return {
+      root: realAssetsRoot,
+      relPath: path.relative(realAssetsRoot, realCandidate).split(path.sep).join("/"),
+      absPath: realCandidate
+    };
   }
 
   private resolveNotePath(name: string): string {
@@ -148,12 +172,78 @@ export class DataPackStore {
       !SAFE_NOTE_NAME_REGEX.test(name)
     ) {
       throw new SafePathError(
-        "Invalid note filename: must match ^[a-zA-Z0-9._-]+\\.md$ without '..'",
+        "Invalid note filename: must match ^[a-zA-Z0-9][a-zA-Z0-9._-]*\\.md$ without '..'",
         400
       );
     }
     const notesRoot = path.resolve(this.dataDir, "notes");
     return resolveContainedPath(notesRoot, name, 400);
+  }
+
+  async resolveNotePathVerified(
+    name: string,
+    options?: { allowMissing?: boolean }
+  ): Promise<string> {
+    const candidate = this.resolveNotePath(name);
+    const notesRoot = path.resolve(this.dataDir, "notes");
+
+    let realDataDir: string;
+    try {
+      realDataDir = await fs.realpath(this.dataDir);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        if (options?.allowMissing) {
+          return candidate;
+        }
+        throw new NotFoundError(`Note not found: ${name}`);
+      }
+      throw err;
+    }
+
+    let realNotesRoot: string;
+    try {
+      realNotesRoot = await fs.realpath(notesRoot);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        const lstat = await fs.lstat(notesRoot).catch(() => null);
+        if (lstat?.isSymbolicLink()) {
+          throw new SafePathError("Resolved notes directory symlink escapes data directory", 403);
+        }
+        if (options?.allowMissing) {
+          return path.join(realDataDir, "notes", name);
+        }
+        throw new NotFoundError(`Note not found: ${name}`);
+      }
+      throw err;
+    }
+
+    if (!isStrictlyContained(realDataDir, realNotesRoot)) {
+      throw new SafePathError("Resolved notes directory escapes data directory", 403);
+    }
+
+    const noteInRealRoot = path.join(realNotesRoot, name);
+    let realNotePath: string;
+    try {
+      realNotePath = await fs.realpath(noteInRealRoot);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        const lstat = await fs.lstat(noteInRealRoot).catch(() => null);
+        if (lstat?.isSymbolicLink()) {
+          throw new SafePathError("Resolved note symlink escapes notes directory", 403);
+        }
+        if (options?.allowMissing) {
+          return noteInRealRoot;
+        }
+        throw new NotFoundError(`Note not found: ${name}`);
+      }
+      throw err;
+    }
+
+    if (!isStrictlyContained(realNotesRoot, realNotePath)) {
+      throw new SafePathError("Resolved note symlink escapes notes directory", 403);
+    }
+
+    return realNotePath;
   }
 
   async seedDemoIfEmpty(demoDir: string): Promise<boolean> {
@@ -407,7 +497,7 @@ export class DataPackStore {
   }
 
   async readNote(name: string): Promise<string> {
-    const notePath = this.resolveNotePath(name);
+    const notePath = await this.resolveNotePathVerified(name);
     try {
       return await fs.readFile(notePath, "utf8");
     } catch (err) {
@@ -419,11 +509,12 @@ export class DataPackStore {
   }
 
   async writeNote(name: string, content: string): Promise<void> {
-    const notePath = this.resolveNotePath(name);
+    this.resolveNotePath(name);
     if (typeof content !== "string") {
       throw new ValidationError("Note content must be a string");
     }
     await this.withWriteLock(async () => {
+      const notePath = await this.resolveNotePathVerified(name, { allowMissing: true });
       await writeFileAtomic(notePath, content);
     });
   }
