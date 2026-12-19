@@ -14,9 +14,11 @@ import { ContextPanel } from "./components/ContextPanel.js";
 import { FloorSwitcher, type FloorOverride } from "./components/FloorSwitcher.js";
 import { SearchPalette } from "./components/SearchPalette.js";
 import {
+  getDynamicZoomMetrics,
   getHomeViewport,
   getStreetViewport,
-  SpatialCanvas
+  SpatialCanvas,
+  type SpatialCanvasHandle
 } from "./components/SpatialCanvas.js";
 import { useAtlasData } from "./hooks/useAtlasData.js";
 
@@ -74,8 +76,9 @@ export function getViewportForEntity(
       centerX = rotated.x;
       centerY = rotated.y;
     }
+    const { targetHomeScale } = getDynamicZoomMetrics(bootstrap, anchor);
     return {
-      scale: Math.max(currentViewport.scale, peelFullScale),
+      scale: Math.max(currentViewport.scale, targetHomeScale),
       centerX,
       centerY
     };
@@ -125,6 +128,9 @@ export function App() {
   const [editMode, setEditMode] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [viewport, setViewport] = useState<ViewportState>(() => getStreetViewport());
+  const viewportRef = useRef<ViewportState>(viewport);
+  viewportRef.current = viewport;
+  const canvasRef = useRef<SpatialCanvasHandle | null>(null);
   const [floorOverride, setFloorOverride] = useState<FloorOverride>("auto");
   const [reloadToken, setReloadToken] = useState(0);
   const [notePreviews, setNotePreviews] = useState<Record<string, string>>({});
@@ -301,15 +307,23 @@ export function App() {
   );
 
   const handleZoomStreet = useCallback(() => {
+    if (canvasRef.current) {
+      canvasRef.current.zoomToStreet();
+      return;
+    }
     setFloorOverride("auto");
     setViewport(getStreetViewport());
   }, []);
 
   const handleZoomHome = useCallback(() => {
     if (!bootstrap) return;
+    if (canvasRef.current) {
+      canvasRef.current.zoomToHome();
+      return;
+    }
     setFloorOverride("auto");
-    setViewport(getHomeViewport(bootstrap));
-  }, [bootstrap]);
+    setViewport(getHomeViewport(bootstrap, activeFloorAnchorOverride));
+  }, [bootstrap, activeFloorAnchorOverride]);
 
   const handleMoveEntityPin = useCallback(
     (entity: Entity, newPos: EntityPosition) => {
@@ -356,7 +370,12 @@ export function App() {
         setFloorOverride("auto");
       }
 
-      setViewport((prev) => getViewportForEntity(entity, bootstrap, prev));
+      const nextViewport = getViewportForEntity(entity, bootstrap, viewportRef.current);
+      if (canvasRef.current) {
+        canvasRef.current.animateToViewport(nextViewport);
+      } else {
+        setViewport(nextViewport);
+      }
     },
     [bootstrap, confirmDiscardIfDirty]
   );
@@ -580,6 +599,7 @@ export function App() {
       <div className="atlas-workspace">
         <div className="atlas-canvas-pane">
           <SpatialCanvas
+            ref={canvasRef}
             bootstrap={bootstrap}
             activeVariantId={activeVariantId}
             activeFloorId={activeFloorId}

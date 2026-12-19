@@ -581,9 +581,13 @@ describe("seed-from-capture.mjs", () => {
 
     expect(fs.existsSync(path.join(outDir, "assets", "street-satellite.png"))).toBe(true);
     expect(fs.existsSync(path.join(outDir, "assets", "street-map.png"))).toBe(true);
-    expect(fs.readFileSync(path.join(outDir, "assets", "floor-upper.svg"), "utf8")).toContain(
-      "Starter"
-    );
+    const upperSvg = fs.readFileSync(path.join(outDir, "assets", "floor-upper.svg"), "utf8");
+    const groundSvg = fs.readFileSync(path.join(outDir, "assets", "floor-ground.svg"), "utf8");
+    expect(upperSvg).toContain("Starter");
+    expect(upperSvg).toContain('viewBox="0 0 800 600"');
+    expect(upperSvg).toContain('<rect x="0" y="0" width="800" height="22" fill="#1e293b"/>');
+    expect(groundSvg).toContain('viewBox="0 0 800 600"');
+    expect(groundSvg).toContain('<rect x="0" y="584" width="800" height="16" fill="#1e293b"/>');
     expect(fs.existsSync(path.join(outDir, "AGENTS.md"))).toBe(true);
   });
 

@@ -24,6 +24,7 @@ describe("Home Assistant Supervisor add-on configuration", () => {
     const cfg = YAML.parse(raw) as Record<string, unknown>;
 
     expect(cfg.slug).toBe("home_atlas");
+    expect(cfg.version).toBe("0.2.0");
     expect(cfg.image).toBe("ghcr.io/mawoodmain/home-atlas-{arch}");
     expect(cfg.arch).toEqual(["aarch64", "armv7", "amd64"]);
     expect(cfg.init).toBe(true);

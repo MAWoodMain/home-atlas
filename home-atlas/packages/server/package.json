@@ -1,6 +1,6 @@
 {
   "name": "@home-atlas/server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -13,7 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@home-atlas/shared": "0.1.0",
+    "@home-atlas/shared": "0.2.0",
     "express": "^5.1.0"
   },
   "devDependencies": {

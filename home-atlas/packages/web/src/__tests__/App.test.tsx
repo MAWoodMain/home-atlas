@@ -999,9 +999,22 @@ describe("Home Atlas App", () => {
       centerY: 0.5
     });
 
-    expect(nextViewport.scale).toBe(bootstrap.manifest.zoomTransitions.peelFullScale);
+    expect(nextViewport.scale).toBe(bootstrap.manifest.zoomTransitions.peelFullScale + 0.6);
     expect(nextViewport.centerX).toBeCloseTo(0.5, 5);
     expect(nextViewport.centerY).toBeCloseTo(0.7, 5);
+
+    // Small house anchor uses dynamic fitHomeScale (> 7.5x)
+    bootstrap.layers = bootstrap.layers.map((layer) =>
+      layer.id === "floor-upper"
+        ? { ...layer, anchor: { x: 0.5, y: 0.5, width: 0.0529, height: 0.0389, rotationDeg: 0 } }
+        : layer
+    );
+    const smallHouseViewport = getViewportForEntity(entity, bootstrap, {
+      scale: 1,
+      centerX: 0.5,
+      centerY: 0.5
+    });
+    expect(smallHouseViewport.scale).toBeCloseTo(0.46 / 0.0529, 4);
   });
 
   it("renders arbitrary custom collections in Street Overview and auto-collapses sheet on mobile viewports", async () => {

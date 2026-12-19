@@ -1,5 +1,5 @@
 name: Home Atlas
-version: "0.1.0"
+version: "0.2.0"
 slug: home_atlas
 description: Spatial home and neighbourhood atlas with semantic roof-peel zoom and Home Assistant integration
 url: https://github.com/MAWoodMain/home-atlas

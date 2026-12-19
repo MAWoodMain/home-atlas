@@ -22,7 +22,41 @@ import { assetUrl } from "../api.js";
 import type { FloorOverride } from "./FloorSwitcher.js";
 
 const MIN_SCALE = 0.75;
-const MAX_SCALE = 12;
+
+export interface DynamicZoomMetrics {
+  homeAnchor: LayerAnchor | undefined;
+  fitHomeScale: number;
+  maxScale: number;
+  targetHomeScale: number;
+}
+
+export function getDynamicZoomMetrics(
+  bootstrap: BootstrapPayload,
+  anchorOverride?: LayerAnchor
+): DynamicZoomMetrics {
+  const interiorLayers = bootstrap.layers.filter((l) => l.levelGroup === "interior");
+  const defaultFloor =
+    interiorLayers.find((l) => l.defaultOnZoomIn) ?? interiorLayers[0] ?? null;
+  const homeAnchor =
+    anchorOverride ??
+    defaultFloor?.anchor ??
+    interiorLayers.find((l) => l.anchor)?.anchor;
+  const { peelFullScale } = bootstrap.manifest.zoomTransitions;
+
+  const fitHomeScale = homeAnchor
+    ? Math.min(
+        0.46 / Math.max(0.01, homeAnchor.width),
+        0.46 / Math.max(0.01, homeAnchor.height)
+      )
+    : peelFullScale + 0.6;
+  const maxScale = Math.max(10, Math.min(20, Math.ceil(fitHomeScale * 1.9)));
+  const targetHomeScale = Math.min(
+    maxScale,
+    Math.max(peelFullScale + 0.6, fitHomeScale)
+  );
+
+  return { homeAnchor, fitHomeScale, maxScale, targetHomeScale };
+}
 
 export interface SpatialCanvasProps {
   bootstrap: BootstrapPayload;
@@ -44,6 +78,7 @@ export interface SpatialCanvasProps {
 export interface SpatialCanvasHandle {
   zoomToStreet: () => void;
   zoomToHome: () => void;
+  animateToViewport: (target: ViewportState, durationMs?: number) => void;
 }
 
 interface PinDragState {
@@ -104,21 +139,22 @@ export function getStreetViewport(): ViewportState {
   return { scale: 1, centerX: 0.5, centerY: 0.5 };
 }
 
-export function getHomeViewport(bootstrap: BootstrapPayload): ViewportState {
-  const interiorLayers = bootstrap.layers.filter((l) => l.levelGroup === "interior");
-  const defaultFloor =
-    interiorLayers.find((l) => l.defaultOnZoomIn) ?? interiorLayers[0] ?? null;
+export function getHomeViewport(
+  bootstrap: BootstrapPayload,
+  anchorOverride?: LayerAnchor
+): ViewportState {
+  const { homeAnchor, targetHomeScale } = getDynamicZoomMetrics(bootstrap, anchorOverride);
 
   const allEntities = Object.values(bootstrap.entities).flat();
   const homeEntity =
     allEntities.find((e) => e.id === bootstrap.manifest.homeEntityId) ??
     allEntities.find((e) => e.isHome);
 
-  const targetX = defaultFloor?.anchor?.x ?? homeEntity?.position?.x ?? 0.5;
-  const targetY = defaultFloor?.anchor?.y ?? homeEntity?.position?.y ?? 0.5;
+  const targetX = homeAnchor?.x ?? homeEntity?.position?.x ?? 0.5;
+  const targetY = homeAnchor?.y ?? homeEntity?.position?.y ?? 0.5;
 
   return {
-    scale: Math.max(bootstrap.manifest.zoomTransitions.peelFullScale, 1),
+    scale: Math.max(targetHomeScale, 1),
     centerX: targetX,
     centerY: targetY
   };
@@ -156,6 +192,29 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
     const baseWidth = baseLayer.dimensions.width;
     const baseHeight = baseLayer.dimensions.height;
 
+    const interiorLayers = useMemo(
+      () =>
+        bootstrap.layers
+          .filter((l) => l.levelGroup === "interior")
+          .sort((a, b) => (b.floorOrder ?? 0) - (a.floorOrder ?? 0)),
+      [bootstrap.layers]
+    );
+
+    const activeFloor = useMemo(() => {
+      if (interiorLayers.length === 0) return null;
+      return (
+        interiorLayers.find((l) => l.id === activeFloorId) ??
+        interiorLayers.find((l) => l.defaultOnZoomIn) ??
+        interiorLayers[0]
+      );
+    }, [interiorLayers, activeFloorId]);
+
+    const activeAnchor = anchorOverride ?? activeFloor?.anchor;
+    const { maxScale: dynamicMaxScale } = useMemo(
+      () => getDynamicZoomMetrics(bootstrap, activeAnchor),
+      [bootstrap, activeAnchor]
+    );
+
     const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
       width: baseWidth,
       height: baseHeight
@@ -186,24 +245,121 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
     const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
     const pinDragRef = useRef<PinDragState | null>(null);
     const suppressClickIdRef = useRef<string | null>(null);
+    const animFrameRef = useRef<number | null>(null);
+    const floorImgRef = useRef<HTMLImageElement | null>(null);
+    const prevFloorIdRef = useRef<string | null>(activeFloor?.id ?? null);
+
+    const cancelAnimation = useCallback(() => {
+      if (animFrameRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(animFrameRef.current);
+      }
+      animFrameRef.current = null;
+    }, []);
+
+    const cancelAnimationRef = useRef(cancelAnimation);
+    cancelAnimationRef.current = cancelAnimation;
+
+    useEffect(() => cancelAnimation, [cancelAnimation]);
+
+    useEffect(() => {
+      const nextId = activeFloor?.id ?? null;
+      const prevId = prevFloorIdRef.current;
+      prevFloorIdRef.current = nextId;
+      if (!prevId || !nextId || prevId === nextId) return;
+      const img = floorImgRef.current;
+      if (!img) return;
+      img.style.animation = "none";
+      void img.offsetWidth;
+      img.style.animation = "";
+    }, [activeFloor?.id]);
+
+    const animateViewportTo = useCallback(
+      (target: ViewportState, durationMs = 420) => {
+        cancelAnimation();
+
+        const prefersReducedMotion =
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          Boolean(window.matchMedia("(prefers-reduced-motion: reduce)")?.matches);
+        const isJsdom =
+          typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent ?? "");
+
+        if (
+          durationMs <= 0 ||
+          prefersReducedMotion ||
+          isJsdom ||
+          typeof requestAnimationFrame !== "function"
+        ) {
+          viewportRef.current = target;
+          onViewportChangeRef.current(target);
+          return;
+        }
+
+        const start = { ...viewportRef.current };
+        if (
+          start.scale === target.scale &&
+          start.centerX === target.centerX &&
+          start.centerY === target.centerY
+        ) {
+          return;
+        }
+
+        const startTime =
+          typeof performance !== "undefined" ? performance.now() : Date.now();
+
+        const step = (now: number) => {
+          const currentNow =
+            typeof now === "number"
+              ? now
+              : typeof performance !== "undefined"
+                ? performance.now()
+                : Date.now();
+          const elapsed = Math.max(0, currentNow - startTime);
+          const t = Math.min(1, elapsed / durationMs);
+          const eased = 1 - Math.pow(1 - t, 3);
+
+          const nextViewport: ViewportState =
+            t >= 1
+              ? target
+              : {
+                  scale: start.scale + (target.scale - start.scale) * eased,
+                  centerX: start.centerX + (target.centerX - start.centerX) * eased,
+                  centerY: start.centerY + (target.centerY - start.centerY) * eased
+                };
+
+          viewportRef.current = nextViewport;
+          onViewportChangeRef.current(nextViewport);
+
+          if (t < 1) {
+            animFrameRef.current = requestAnimationFrame(step);
+          } else {
+            animFrameRef.current = null;
+          }
+        };
+
+        animFrameRef.current = requestAnimationFrame(step);
+      },
+      [cancelAnimation]
+    );
 
     useImperativeHandle(
       ref,
       () => ({
         zoomToStreet: () => {
           const nextViewport = getStreetViewport();
-          viewportRef.current = nextViewport;
           onFloorOverrideChange?.("auto");
-          onViewportChangeRef.current(nextViewport);
+          animateViewportTo(nextViewport);
         },
         zoomToHome: () => {
-          const nextViewport = getHomeViewport(bootstrap);
-          viewportRef.current = nextViewport;
+          const nextViewport = getHomeViewport(bootstrap, activeAnchor);
           onFloorOverrideChange?.("auto");
-          onViewportChangeRef.current(nextViewport);
+          animateViewportTo(nextViewport);
+        },
+        animateToViewport: (target: ViewportState, durationMs?: number) => {
+          animateViewportTo(target, durationMs);
         }
       }),
-      [bootstrap, onFloorOverrideChange]
+      [animateViewportTo, bootstrap, activeAnchor, onFloorOverrideChange]
     );
 
     const measureContainer = useCallback(() => {
@@ -259,14 +415,16 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
       containerHeight: containerSize.height,
       fitScale,
       baseWidth,
-      baseHeight
+      baseHeight,
+      maxScale: dynamicMaxScale
     });
     metricsRef.current = {
       containerWidth: containerSize.width,
       containerHeight: containerSize.height,
       fitScale,
       baseWidth,
-      baseHeight
+      baseHeight,
+      maxScale: dynamicMaxScale
     };
 
     // Wheel zoom (non-passive so scrolling does not bubble outside the canvas)
@@ -276,9 +434,16 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
 
       const handleWheel = (e: WheelEvent) => {
         e.preventDefault();
+        cancelAnimationRef.current();
         const rect = el.getBoundingClientRect();
-        const { containerWidth, containerHeight, fitScale: curFit, baseWidth: bw, baseHeight: bh } =
-          metricsRef.current;
+        const {
+          containerWidth,
+          containerHeight,
+          fitScale: curFit,
+          baseWidth: bw,
+          baseHeight: bh,
+          maxScale
+        } = metricsRef.current;
         const curViewport = viewportRef.current;
         const curEffective = curFit * curViewport.scale;
         if (curEffective <= 0 || bw <= 0 || bh <= 0) return;
@@ -300,7 +465,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
               : 1;
         const clampedDelta = clamp(e.deltaY * deltaMultiplier, -250, 250);
         const zoomFactor = Math.pow(1.0018, -clampedDelta);
-        const nextScale = clamp(curViewport.scale * zoomFactor, MIN_SCALE, MAX_SCALE);
+        const nextScale = clamp(curViewport.scale * zoomFactor, MIN_SCALE, maxScale);
         const nextEffective = curFit * nextScale;
 
         const nextCenterX = clamp(
@@ -336,6 +501,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
       const target = e.target as HTMLElement | null;
       if (target?.closest(".entity-pin")) return;
 
+      cancelAnimationRef.current();
       e.currentTarget.setPointerCapture?.(e.pointerId);
       activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activePointersRef.current.size === 1) {
@@ -347,12 +513,19 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
       const pointers = activePointersRef.current;
       if (!pointers.has(e.pointerId)) return;
 
+      cancelAnimationRef.current();
       const prevPoints = Array.from(pointers.entries());
       const prevPt = pointers.get(e.pointerId)!;
       const nextPt = { x: e.clientX, y: e.clientY };
 
-      const { containerWidth, containerHeight, fitScale: curFit, baseWidth: bw, baseHeight: bh } =
-        metricsRef.current;
+      const {
+        containerWidth,
+        containerHeight,
+        fitScale: curFit,
+        baseWidth: bw,
+        baseHeight: bh,
+        maxScale
+      } = metricsRef.current;
       const curViewport = viewportRef.current;
       const curEffective = curFit * curViewport.scale;
       if (curEffective <= 0 || bw <= 0 || bh <= 0) return;
@@ -400,7 +573,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
         const worldX = (pxPrev - curTx) / (bw * curEffective);
         const worldY = (pyPrev - curTy) / (bh * curEffective);
 
-        const nextScale = clamp(curViewport.scale * (nextDist / prevDist), MIN_SCALE, MAX_SCALE);
+        const nextScale = clamp(curViewport.scale * (nextDist / prevDist), MIN_SCALE, maxScale);
         const nextEffective = curFit * nextScale;
 
         const nextViewport: ViewportState = {
@@ -525,25 +698,6 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
     const activeVariant =
       baseLayer.variants?.find((v) => v.id === activeVariantId) ?? baseLayer.variants?.[0];
     const baseAsset = activeVariant?.asset ?? baseLayer.asset ?? "";
-
-    const interiorLayers = useMemo(
-      () =>
-        bootstrap.layers
-          .filter((l) => l.levelGroup === "interior")
-          .sort((a, b) => (b.floorOrder ?? 0) - (a.floorOrder ?? 0)),
-      [bootstrap.layers]
-    );
-
-    const activeFloor = useMemo(() => {
-      if (interiorLayers.length === 0) return null;
-      return (
-        interiorLayers.find((l) => l.id === activeFloorId) ??
-        interiorLayers.find((l) => l.defaultOnZoomIn) ??
-        interiorLayers[0]
-      );
-    }, [interiorLayers, activeFloorId]);
-
-    const activeAnchor = anchorOverride ?? activeFloor?.anchor;
 
     let effectiveInteriorOpacity = 0;
     if (activeFloor && activeAnchor) {
@@ -701,6 +855,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
               className="interior-floor-overlay"
               data-testid="interior-floor-overlay"
               data-peeled={isPeeled ? "true" : "false"}
+              data-floor-override={floorOverride !== "auto" ? "true" : "false"}
               aria-hidden={!isPeeled}
               style={{
                 left: `${anchorCenterPx.x}px`,
@@ -714,8 +869,10 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
             >
               {activeFloor.asset && (
                 <img
+                  ref={floorImgRef}
                   className="spatial-layer-img interior-floor-img"
                   data-testid="interior-floor-image"
+                  data-floor-id={activeFloor.id}
                   src={assetUrl(activeFloor.asset)}
                   alt={activeFloor.label}
                   draggable={false}
@@ -726,6 +883,13 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
             </div>
           )}
         </div>
+        <div
+          className="roof-focus-vignette"
+          data-testid="roof-focus-vignette"
+          data-floor-override={floorOverride !== "auto" ? "true" : "false"}
+          aria-hidden="true"
+          style={{ opacity: effectiveInteriorOpacity * 0.18 }}
+        />
       </div>
     );
   }

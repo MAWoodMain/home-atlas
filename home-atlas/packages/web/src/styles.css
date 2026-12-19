@@ -332,20 +332,55 @@ body,
 
 .interior-floor-overlay {
   position: absolute;
-  border-radius: 4px;
-  box-shadow: 0 0 0 1px var(--ha-border);
+  border-radius: 0;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.55), inset 0 0 0 1px rgba(15, 23, 42, 0.45);
   background: var(--ha-surface-solid);
+  overflow: hidden;
   image-rendering: auto;
 }
 
 .interior-floor-img {
-  border-radius: 4px;
+  border-radius: 0;
   overflow: hidden;
+  transform-origin: center center;
+}
+
+.roof-focus-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at center,
+    rgba(15, 23, 42, 0) 30%,
+    rgba(15, 23, 42, 0.85) 100%
+  );
+}
+
+@keyframes floor-reveal {
+  from {
+    opacity: 0.35;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .interior-floor-overlay {
-    transition: opacity 120ms ease-out;
+  .interior-floor-overlay[data-floor-override="true"],
+  .roof-focus-vignette[data-floor-override="true"] {
+    transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .interior-floor-img {
+    animation: floor-reveal 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interior-floor-img {
+    animation: none;
   }
 }
 

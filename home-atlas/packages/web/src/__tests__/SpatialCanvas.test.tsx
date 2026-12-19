@@ -645,12 +645,13 @@ describe("SpatialCanvas & FloorSwitcher", () => {
     act(() => {
       canvasRef.current?.zoomToHome();
     });
-    expect(screen.getByTestId("imperative-vp").textContent).toBe("4.2,0.525,0.74,auto");
+    expect(screen.getByTestId("imperative-vp").textContent).toBe("4.8,0.525,0.74,auto");
     const floorOverlay = screen.getByTestId("interior-floor-overlay");
     expect(Number(floorOverlay.style.opacity)).toBe(1);
+    expect(Number(screen.getByTestId("roof-focus-vignette").style.opacity)).toBeCloseTo(0.18, 5);
     const masterPinZoomed = screen.getByRole("button", { name: /Master Bedroom/i });
     expect(Number(masterPinZoomed.style.getPropertyValue("--pin-inv-scale"))).toBeCloseTo(
-      1 / 4.2,
+      1 / 4.8,
       5
     );
 
@@ -659,5 +660,71 @@ describe("SpatialCanvas & FloorSwitcher", () => {
     });
     expect(screen.getByTestId("imperative-vp").textContent).toBe("1,0.5,0.5,auto");
     expect(Number(floorOverlay.style.opacity)).toBe(0);
+    expect(Number(screen.getByTestId("roof-focus-vignette").style.opacity)).toBe(0);
+  });
+
+  it("scales zoomToHome() dynamically for small house footprints and raises wheel maxScale accordingly", () => {
+    const bootstrap = makeTestBootstrap();
+    const smallAnchor = { x: 0.48, y: 0.62, width: 0.0529, height: 0.0389, rotationDeg: 0 };
+    bootstrap.layers = bootstrap.layers.map((layer) =>
+      layer.levelGroup === "interior" ? { ...layer, anchor: smallAnchor } : layer
+    );
+
+    const canvasRef = React.createRef<SpatialCanvasHandle>();
+
+    function SmallHouseHarness() {
+      const [viewport, setViewport] = useState<ViewportState>({
+        scale: 1,
+        centerX: 0.5,
+        centerY: 0.5
+      });
+      const [floorOverride, setFloorOverride] = useState<FloorOverride>("auto");
+      const peelState = computeRoofPeelState(
+        viewport,
+        bootstrap.layers[0].dimensions,
+        smallAnchor,
+        bootstrap.manifest.zoomTransitions
+      );
+
+      return (
+        <div>
+          <span data-testid="small-vp-scale">{viewport.scale.toFixed(4)}</span>
+          <SpatialCanvas
+            ref={canvasRef}
+            bootstrap={bootstrap}
+            activeVariantId="satellite"
+            activeFloorId="floor-upper"
+            selectedEntityId={null}
+            onSelectEntity={vi.fn()}
+            editMode={false}
+            viewport={viewport}
+            onViewportChange={setViewport}
+            peelState={peelState}
+            floorOverride={floorOverride}
+            onFloorOverrideChange={setFloorOverride}
+          />
+        </div>
+      );
+    }
+
+    render(<SmallHouseHarness />);
+
+    act(() => {
+      canvasRef.current?.zoomToHome();
+    });
+
+    const zoomedScale = Number(screen.getByTestId("small-vp-scale").textContent);
+    const expectedFitScale = 0.46 / 0.0529;
+    expect(zoomedScale).toBeGreaterThan(7.5);
+    expect(zoomedScale).toBeCloseTo(expectedFitScale, 4);
+
+    // Wheel zoom in repeatedly can exceed the old hardcoded max of 12 up to dynamic maxScale (17)
+    const canvas = screen.getByTestId("spatial-canvas");
+    for (let i = 0; i < 12; i += 1) {
+      fireEvent.wheel(canvas, { deltaY: -250, deltaMode: 0, clientX: 400, clientY: 300 });
+    }
+    const maxZoomedScale = Number(screen.getByTestId("small-vp-scale").textContent);
+    expect(maxZoomedScale).toBeGreaterThan(12);
+    expect(maxZoomedScale).toBeCloseTo(17, 4);
   });
 });

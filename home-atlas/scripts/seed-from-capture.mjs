@@ -22,22 +22,222 @@ function escapeXml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function buildStarterFloorSvg(floorTitle, zones) {
-  const zoneRects = zones
-    .map(
-      (z) => `  <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="${z.fill}" stroke="#cbd5e1" stroke-width="2"/>
-  <text x="${z.x + z.w / 2}" y="${z.y + z.h / 2 - 4}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" fill="#1e293b">${escapeXml(z.label)}</text>
-  <text x="${z.x + z.w / 2}" y="${z.y + z.h / 2 + 16}" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12" fill="#64748b">${escapeXml(z.hint)}</text>`
-    )
-    .join("\n");
+function renderWindowCutout(side, offset, length) {
+  if (side === "west") {
+    return [
+      `  <rect x="2" y="${offset}" width="12" height="${length}" fill="#f8fafc"/>`,
+      `  <rect x="5" y="${offset + 2}" width="6" height="${length - 4}" fill="#bae6fd" stroke="#475569" stroke-width="1"/>`,
+      `  <line x1="2" y1="${offset + length / 2}" x2="14" y2="${offset + length / 2}" stroke="#475569" stroke-width="1.2"/>`
+    ].join("\n");
+  }
+  if (side === "east") {
+    return [
+      `  <rect x="786" y="${offset}" width="12" height="${length}" fill="#f8fafc"/>`,
+      `  <rect x="789" y="${offset + 2}" width="6" height="${length - 4}" fill="#bae6fd" stroke="#475569" stroke-width="1"/>`,
+      `  <line x1="786" y1="${offset + length / 2}" x2="798" y2="${offset + length / 2}" stroke="#475569" stroke-width="1.2"/>`
+    ].join("\n");
+  }
+  return [
+    `  <rect x="${offset}" y="586" width="${length}" height="12" fill="#f8fafc"/>`,
+    `  <rect x="${offset + 2}" y="589" width="${length - 4}" height="6" fill="#bae6fd" stroke="#475569" stroke-width="1"/>`,
+    `  <line x1="${offset + length / 2}" y1="586" x2="${offset + length / 2}" y2="598" stroke="#475569" stroke-width="1.2"/>`
+  ].join("\n");
+}
+
+function renderStaircaseTreads(x, y, width, height, steps, direction) {
+  const stepWidth = width / steps;
+  const treads = Array.from({ length: steps }, (_, i) => {
+    const sx = x + i * stepWidth;
+    return `    <rect x="${sx.toFixed(1)}" y="${y}" width="${stepWidth.toFixed(1)}" height="${height}"/>`;
+  }).join("\n");
+  const midY = y + height / 2;
+  const arrowStartX = direction === "up" ? x + 14 : x + width - 14;
+  const arrowEndX = direction === "up" ? x + width - 14 : x + 14;
+  const headDx = direction === "up" ? -8 : 8;
+  return `  <g stroke="#94a3b8" stroke-width="1.2" fill="#ede6da">
+${treads}
+  </g>
+  <line x1="${arrowStartX}" y1="${midY}" x2="${arrowEndX}" y2="${midY}" stroke="#64748b" stroke-width="1.8"/>
+  <polyline points="${arrowEndX + headDx},${midY - 6} ${arrowEndX},${midY} ${arrowEndX + headDx},${midY + 6}" fill="none" stroke="#64748b" stroke-width="1.8"/>`;
+}
+
+function generateFloorSvg(floorKey, floorTitle) {
+  const isUpper = floorKey === "upper";
+
+  const roomContent = isUpper
+    ? `  <!-- Room fills -->
+  <rect x="16" y="22" width="414" height="288" fill="#f5f1e8"/>
+  <rect x="430" y="22" width="354" height="288" fill="#f3efe6"/>
+  <rect x="16" y="310" width="464" height="274" fill="#f5efe6"/>
+  <rect x="480" y="310" width="304" height="274" fill="#e6eef3"/>
+
+  <!-- Subtle architectural floor textures -->
+  <g stroke="#d6cfc2" stroke-width="0.7" opacity="0.45">
+    <line x1="16" y1="365" x2="480" y2="365"/>
+    <line x1="16" y1="420" x2="480" y2="420"/>
+    <line x1="16" y1="475" x2="480" y2="475"/>
+    <line x1="16" y1="530" x2="480" y2="530"/>
+  </g>
+  <g stroke="#c7d5df" stroke-width="0.7" opacity="0.5">
+    <line x1="480" y1="365" x2="784" y2="365"/>
+    <line x1="480" y1="420" x2="784" y2="420"/>
+    <line x1="480" y1="475" x2="784" y2="475"/>
+    <line x1="480" y1="530" x2="784" y2="530"/>
+    <line x1="556" y1="310" x2="556" y2="584"/>
+    <line x1="632" y1="310" x2="632" y2="584"/>
+    <line x1="708" y1="310" x2="708" y2="584"/>
+  </g>
+
+  <!-- Subtle bedroom & bath fixtures -->
+  <rect x="52" y="56" width="136" height="156" rx="5" fill="#ebe5d8" stroke="#b5ada0" stroke-width="1.5"/>
+  <rect x="66" y="68" width="48" height="30" rx="3" fill="#ffffff" stroke="#b5ada0" stroke-width="1.2"/>
+  <rect x="126" y="68" width="48" height="30" rx="3" fill="#ffffff" stroke="#b5ada0" stroke-width="1.2"/>
+  <rect x="344" y="34" width="74" height="140" fill="#ece6da" stroke="#b5ada0" stroke-width="1.4"/>
+
+  <rect x="602" y="56" width="124" height="150" rx="5" fill="#e9e3d6" stroke="#b5ada0" stroke-width="1.5"/>
+  <rect x="634" y="68" width="60" height="28" rx="3" fill="#ffffff" stroke="#b5ada0" stroke-width="1.2"/>
+  <rect x="442" y="34" width="68" height="115" fill="#ece6da" stroke="#b5ada0" stroke-width="1.4"/>
+
+  <rect x="44" y="458" width="150" height="58" rx="3" fill="#ebe2d3" stroke="#b0a592" stroke-width="1.5"/>
+  <circle cx="119" cy="426" r="18" fill="#ebe2d3" stroke="#b0a592" stroke-width="1.4"/>
+
+${renderStaircaseTreads(225, 324, 185, 76, 9, "down")}
+
+  <rect x="596" y="484" width="166" height="74" rx="12" fill="#ffffff" stroke="#648c9c" stroke-width="1.6"/>
+  <rect x="610" y="496" width="138" height="50" rx="8" fill="#d9ebf0" stroke="#648c9c" stroke-width="1.1"/>
+  <rect x="692" y="328" width="66" height="36" rx="4" fill="#ffffff" stroke="#648c9c" stroke-width="1.5"/>
+  <ellipse cx="560" cy="348" rx="18" ry="24" fill="#ffffff" stroke="#648c9c" stroke-width="1.5"/>
+
+  <!-- Interior partition walls -->
+  <line x1="430" y1="22" x2="430" y2="310" stroke="#334155" stroke-width="7"/>
+  <line x1="16" y1="310" x2="784" y2="310" stroke="#334155" stroke-width="7"/>
+  <line x1="480" y1="310" x2="480" y2="584" stroke="#334155" stroke-width="7"/>
+
+  <!-- Doorways & swing arcs -->
+  <rect x="358" y="305" width="46" height="10" fill="#f5efe6"/>
+  <line x1="358" y1="310" x2="358" y2="264" stroke="#64748b" stroke-width="1.6"/>
+  <path d="M 358 264 A 46 46 0 0 1 404 310" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3"/>
+
+  <rect x="454" y="305" width="46" height="10" fill="#f5efe6"/>
+  <line x1="500" y1="310" x2="500" y2="264" stroke="#64748b" stroke-width="1.6"/>
+  <path d="M 500 264 A 46 46 0 0 0 454 310" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3"/>
+
+  <rect x="475" y="352" width="10" height="44" fill="#e6eef3"/>
+  <line x1="480" y1="352" x2="524" y2="352" stroke="#64748b" stroke-width="1.6"/>
+  <path d="M 524 352 A 44 44 0 0 1 480 396" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3"/>
+
+  <!-- Muted architectural room labels (kept clear of pin centers) -->
+  <g font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="650" letter-spacing="0.05em" fill="#64748b">
+    <text x="34" y="294">MAIN BEDROOM</text>
+    <text x="448" y="294">BEDROOM 2</text>
+    <text x="34" y="566">LANDING / STUDY</text>
+    <text x="498" y="566">BATHROOM</text>
+  </g>`
+    : `  <!-- Room fills -->
+  <rect x="16" y="22" width="434" height="288" fill="#f5efe6"/>
+  <rect x="16" y="310" width="434" height="274" fill="#f2ebe0"/>
+  <rect x="450" y="22" width="334" height="233" fill="#e7edf2"/>
+  <rect x="450" y="255" width="334" height="329" fill="#eef1f4"/>
+
+  <!-- Subtle architectural floor textures -->
+  <g stroke="#d6cbb9" stroke-width="0.7" opacity="0.45">
+    <line x1="16" y1="80" x2="450" y2="80"/>
+    <line x1="16" y1="140" x2="450" y2="140"/>
+    <line x1="16" y1="200" x2="450" y2="200"/>
+    <line x1="16" y1="260" x2="450" y2="260"/>
+    <line x1="16" y1="370" x2="450" y2="370"/>
+    <line x1="16" y1="430" x2="450" y2="430"/>
+    <line x1="16" y1="490" x2="450" y2="490"/>
+    <line x1="16" y1="545" x2="450" y2="545"/>
+  </g>
+  <g stroke="#cbd5e1" stroke-width="0.7" opacity="0.55">
+    <line x1="450" y1="315" x2="784" y2="315"/>
+    <line x1="450" y1="375" x2="784" y2="375"/>
+    <line x1="450" y1="435" x2="784" y2="435"/>
+    <line x1="450" y1="495" x2="784" y2="495"/>
+    <line x1="533" y1="255" x2="533" y2="584"/>
+    <line x1="617" y1="255" x2="617" y2="584"/>
+    <line x1="700" y1="255" x2="700" y2="584"/>
+  </g>
+
+  <!-- Subtle furniture & appliance outlines -->
+  <rect x="44" y="64" width="64" height="168" rx="5" fill="#e9e0d2" stroke="#b0a492" stroke-width="1.5"/>
+  <rect x="148" y="106" width="90" height="72" rx="5" fill="#efe8dc" stroke="#b0a492" stroke-width="1.4"/>
+  <rect x="275" y="42" width="128" height="40" rx="3" fill="#e9e0d2" stroke="#b0a492" stroke-width="1.4"/>
+
+${renderStaircaseTreads(225, 324, 185, 76, 9, "up")}
+
+  <rect x="706" y="40" width="60" height="52" rx="3" fill="#dce4ec" stroke="#64748b" stroke-width="1.5"/>
+  <rect x="470" y="54" width="54" height="50" rx="3" fill="#e2e8f0" stroke="#64748b" stroke-width="1.3"/>
+  <path d="M 470 568 L 768 568 L 768 524 L 516 524 L 516 320 L 470 320 Z" fill="#e2e7ec" stroke="#94a3b8" stroke-width="1.4"/>
+  <rect x="572" y="366" width="124" height="84" rx="4" fill="#e8edf1" stroke="#94a3b8" stroke-width="1.4"/>
+
+  <!-- Interior partition walls -->
+  <line x1="16" y1="310" x2="450" y2="310" stroke="#334155" stroke-width="7"/>
+  <line x1="450" y1="22" x2="450" y2="584" stroke="#334155" stroke-width="7"/>
+  <line x1="450" y1="255" x2="784" y2="255" stroke="#334155" stroke-width="7"/>
+
+  <!-- Interior doorways & swing arcs -->
+  <rect x="135" y="305" width="46" height="10" fill="#f2ebe0"/>
+  <line x1="135" y1="310" x2="135" y2="264" stroke="#64748b" stroke-width="1.6"/>
+  <path d="M 135 264 A 46 46 0 0 1 181 310" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3"/>
+
+  <rect x="445" y="365" width="10" height="46" fill="#eef1f4"/>
+  <line x1="450" y1="411" x2="496" y2="411" stroke="#64748b" stroke-width="1.6"/>
+  <path d="M 496 411 A 46 46 0 0 0 450 365" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3"/>
+
+  <rect x="530" y="250" width="44" height="10" fill="#e7edf2"/>
+  <line x1="530" y1="255" x2="530" y2="211" stroke="#64748b" stroke-width="1.6"/>
+  <path d="M 530 211 A 44 44 0 0 1 574 255" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3"/>
+
+  <!-- Muted architectural room labels (kept clear of pin centers) -->
+  <g font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="650" letter-spacing="0.05em" fill="#64748b">
+    <text x="34" y="294">LIVING ROOM</text>
+    <text x="34" y="566">HALLWAY &amp; ENTRY</text>
+    <text x="468" y="44">UTILITY &amp; SERVICES</text>
+    <text x="646" y="280">KITCHEN / DINING</text>
+  </g>`;
+
+  const wallOpenings = isUpper
+    ? [
+        renderWindowCutout("west", 104, 120),
+        renderWindowCutout("west", 408, 108),
+        renderWindowCutout("east", 104, 120),
+        renderWindowCutout("east", 392, 102),
+        renderWindowCutout("south", 118, 126),
+        renderWindowCutout("south", 588, 98)
+      ].join("\n")
+    : [
+        renderWindowCutout("west", 96, 134),
+        renderWindowCutout("east", 92, 92),
+        renderWindowCutout("south", 552, 126),
+        // Front entrance door swing on west wall
+        `  <rect x="2" y="424" width="12" height="66" fill="#f2ebe0"/>`,
+        `  <rect x="4" y="424" width="8" height="66" fill="#b45309" opacity="0.25"/>`,
+        `  <line x1="16" y1="490" x2="78" y2="490" stroke="#78350f" stroke-width="3"/>`,
+        `  <path d="M 78 490 A 62 62 0 0 0 16 428" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3"/>`,
+        // Rear patio glazed double doors on east wall
+        `  <rect x="786" y="346" width="12" height="136" fill="#f8fafc"/>`,
+        `  <rect x="789" y="348" width="6" height="64" fill="#bae6fd" stroke="#475569" stroke-width="1"/>`,
+        `  <rect x="789" y="416" width="6" height="64" fill="#bae6fd" stroke="#475569" stroke-width="1"/>`,
+        `  <line x1="784" y1="348" x2="726" y2="348" stroke="#64748b" stroke-width="1.8"/>`,
+        `  <path d="M 726 348 A 58 58 0 0 0 784 406" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3"/>`,
+        `  <line x1="784" y1="480" x2="726" y2="480" stroke="#64748b" stroke-width="1.8"/>`,
+        `  <path d="M 726 480 A 58 58 0 0 1 784 422" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3"/>`
+      ].join("\n");
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
-  <!-- Editable Starter Template: replace this placeholder layout with your real ${escapeXml(floorTitle)} floor plan -->
-  <rect width="800" height="600" fill="#f8fafc"/>
-${zoneRects}
-  <rect x="40" y="40" width="720" height="520" fill="none" stroke="#1e293b" stroke-width="10"/>
-  <rect x="200" y="10" width="400" height="24" rx="4" fill="#e2e8f0"/>
-  <text x="400" y="26" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#334155">Editable Starter Template — ${escapeXml(floorTitle)}</text>
+  <!-- Editable Starter Template: replace this architectural cutaway with your real ${escapeXml(floorTitle)} floor plan -->
+${roomContent}
+
+  <!-- Full-bleed masonry exterior walls (22px north party wall, 16px west/east/south walls) -->
+  <rect x="0" y="0" width="800" height="22" fill="#1e293b"/>
+  <rect x="0" y="0" width="16" height="600" fill="#1e293b"/>
+  <rect x="784" y="0" width="16" height="600" fill="#1e293b"/>
+  <rect x="0" y="584" width="800" height="16" fill="#1e293b"/>
+
+  <!-- Exterior windows & doors -->
+${wallOpenings}
 </svg>
 `;
 }
@@ -147,22 +347,12 @@ export function seedFromCapture(options) {
 
   writeText(
     path.join(assetsDir, "floor-upper.svg"),
-    buildStarterFloorSvg("Upper Floor", [
-      { x: 40, y: 40, w: 360, h: 260, fill: "#eef2ff", label: "Main Bedroom", hint: "Starter zone — edit SVG" },
-      { x: 400, y: 40, w: 360, h: 260, fill: "#f0fdf4", label: "Bedroom 2", hint: "Starter zone — edit SVG" },
-      { x: 40, y: 300, w: 460, h: 260, fill: "#fefce8", label: "Landing / Study", hint: "Starter zone — edit SVG" },
-      { x: 500, y: 300, w: 260, h: 260, fill: "#ecfeff", label: "Bathroom", hint: "Starter zone — edit SVG" }
-    ])
+    generateFloorSvg("upper", "Upper Floor")
   );
 
   writeText(
     path.join(assetsDir, "floor-ground.svg"),
-    buildStarterFloorSvg("Ground Floor", [
-      { x: 40, y: 40, w: 480, h: 250, fill: "#fff7ed", label: "Kitchen / Dining", hint: "Starter zone — edit SVG" },
-      { x: 520, y: 40, w: 240, h: 250, fill: "#f1f5f9", label: "Utility & Services", hint: "Starter zone — edit SVG" },
-      { x: 40, y: 290, w: 420, h: 270, fill: "#f0fdf4", label: "Living Area", hint: "Starter zone — edit SVG" },
-      { x: 460, y: 290, w: 300, h: 270, fill: "#fefce8", label: "Hallway & Entry", hint: "Starter zone — edit SVG" }
-    ])
+    generateFloorSvg("ground", "Ground Floor")
   );
 
   const streetLabel = homeHouse.street || capture.area || "Street";
