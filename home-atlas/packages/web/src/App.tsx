@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  clampNormalized,
   computeRoofPeelState,
+  type BootstrapPayload,
   type Entity,
   type EntityPosition,
+  type HaStateSnapshot,
   type LayerAnchor,
   type ViewportState
 } from "@home-atlas/shared";
+import { fetchHaStates } from "./api.js";
+import { ContextPanel } from "./components/ContextPanel.js";
 import { FloorSwitcher, type FloorOverride } from "./components/FloorSwitcher.js";
+import { SearchPalette } from "./components/SearchPalette.js";
 import {
   getHomeViewport,
   getStreetViewport,
@@ -22,21 +28,96 @@ const DEFAULT_HOME_ANCHOR: LayerAnchor = {
   rotationDeg: 0
 };
 
+const HA_POLL_INTERVAL_MS = 30_000;
+
+function normalizeNoteKey(noteFile: string): string {
+  return noteFile.trim().replace(/^\/+/, "").replace(/^notes\//, "");
+}
+
+function getViewportForEntity(
+  entity: Entity,
+  bootstrap: BootstrapPayload,
+  currentViewport: ViewportState
+): ViewportState {
+  const targetLayer = bootstrap.layers.find((l) => l.id === entity.layerId);
+  const { peelStartScale, peelFullScale } = bootstrap.manifest.zoomTransitions;
+
+  if (targetLayer?.levelGroup === "interior" && targetLayer.anchor) {
+    const anchor = targetLayer.anchor;
+    let centerX = anchor.x;
+    let centerY = anchor.y;
+    if (entity.position) {
+      const localDx = (entity.position.x - 0.5) * anchor.width;
+      const localDy = (entity.position.y - 0.5) * anchor.height;
+      const rad = (anchor.rotationDeg * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const rotated = clampNormalized({
+        x: anchor.x + (localDx * cos - localDy * sin),
+        y: anchor.y + (localDx * sin + localDy * cos)
+      });
+      centerX = rotated.x;
+      centerY = rotated.y;
+    }
+    return {
+      scale: Math.max(currentViewport.scale, peelFullScale),
+      centerX,
+      centerY
+    };
+  }
+
+  const maxStreetScale = Math.max(1, peelStartScale * 0.75);
+  const streetScale =
+    currentViewport.scale >= peelStartScale
+      ? maxStreetScale
+      : Math.max(currentViewport.scale, 1.35);
+
+  if (entity.position) {
+    return {
+      scale: streetScale,
+      centerX: entity.position.x,
+      centerY: entity.position.y
+    };
+  }
+  return {
+    ...currentViewport,
+    scale: streetScale
+  };
+}
+
 export function App() {
+  const [isFormDirty, setIsFormDirty] = useState(false);
+
   const {
     bootstrap,
     loading,
     error,
     externalUpdatePending,
+    dismissExternalUpdate,
     reload,
-    saveEntity
-  } = useAtlasData();
+    saveEntity,
+    removeEntity,
+    saveLayerAnchor
+  } = useAtlasData({ isFormDirty });
 
   const [activeVariantId, setActiveVariantId] = useState<string>("");
   const [activeFloorId, setActiveFloorId] = useState<string | null>(null);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [isCreatingEntity, setIsCreatingEntity] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [viewport, setViewport] = useState<ViewportState>(() => getStreetViewport());
   const [floorOverride, setFloorOverride] = useState<FloorOverride>("auto");
+  const [reloadToken, setReloadToken] = useState(0);
+  const [notePreviews, setNotePreviews] = useState<Record<string, string>>({});
+
+  const [anchorDraft, setAnchorDraft] = useState<{
+    layerId: string;
+    anchor: LayerAnchor;
+  } | null>(null);
+
+  const [haStates, setHaStates] = useState<Record<string, HaStateSnapshot>>({});
+  const [haConnectedOverride, setHaConnectedOverride] = useState<boolean | null>(null);
 
   const baseLayer = useMemo(() => {
     if (!bootstrap) return null;
@@ -73,14 +154,29 @@ export function App() {
     });
   }, [interiorLayers]);
 
-  const homeAnchor = useMemo(() => {
-    const active = interiorLayers.find((l) => l.id === activeFloorId);
+  const activeFloor = useMemo(() => {
+    if (interiorLayers.length === 0) return null;
     return (
-      active?.anchor ??
+      interiorLayers.find((l) => l.id === activeFloorId) ??
+      interiorLayers.find((l) => l.defaultOnZoomIn) ??
+      interiorLayers[0] ??
+      null
+    );
+  }, [interiorLayers, activeFloorId]);
+
+  const activeFloorAnchorOverride =
+    anchorDraft && activeFloor && anchorDraft.layerId === activeFloor.id
+      ? anchorDraft.anchor
+      : undefined;
+
+  const homeAnchor = useMemo(() => {
+    return (
+      activeFloorAnchorOverride ??
+      activeFloor?.anchor ??
       interiorLayers.find((l) => l.anchor)?.anchor ??
       DEFAULT_HOME_ANCHOR
     );
-  }, [interiorLayers, activeFloorId]);
+  }, [activeFloor, activeFloorAnchorOverride, interiorLayers]);
 
   const peelState = useMemo(() => {
     if (!bootstrap || !baseLayer) {
@@ -99,6 +195,70 @@ export function App() {
       bootstrap.manifest.zoomTransitions
     );
   }, [bootstrap, baseLayer, viewport, homeAnchor]);
+
+  // Global Ctrl+K / Cmd+K shortcut for SearchPalette
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  // Central Home Assistant states fetch & poll
+  const allHaEntityIds = useMemo(() => {
+    if (!bootstrap) return [];
+    const ids = new Set<string>();
+    for (const list of Object.values(bootstrap.entities)) {
+      for (const entity of list) {
+        for (const binding of entity.haEntities ?? []) {
+          ids.add(binding.entityId);
+        }
+      }
+    }
+    return Array.from(ids).sort();
+  }, [bootstrap]);
+
+  const haCapabilitiesConnected = Boolean(bootstrap?.capabilities.haConnected);
+
+  useEffect(() => {
+    if (!haCapabilitiesConnected || allHaEntityIds.length === 0) {
+      setHaConnectedOverride(null);
+      setHaStates({});
+      return;
+    }
+
+    let cancelled = false;
+    const pollStates = async () => {
+      try {
+        const res = await fetchHaStates(allHaEntityIds);
+        if (cancelled) return;
+        setHaConnectedOverride(res.connected);
+        setHaStates(res.states);
+      } catch {
+        if (cancelled) return;
+        setHaConnectedOverride(false);
+      }
+    };
+
+    void pollStates();
+    const timer = window.setInterval(() => {
+      void pollStates();
+    }, HA_POLL_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [allHaEntityIds, haCapabilitiesConnected]);
+
+  const effectiveHaConnected =
+    haConnectedOverride !== null ? haConnectedOverride : haCapabilitiesConnected;
 
   const handleViewportChange = useCallback(
     (next: ViewportState) => {
@@ -133,11 +293,65 @@ export function App() {
     (entity: Entity, newPos: EntityPosition) => {
       void saveEntity(entity.collection, {
         ...entity,
-        position: newPos
+        position: newPos,
+        updatedAt: new Date().toISOString()
       });
     },
     [saveEntity]
   );
+
+  const handleSelectAndPanEntity = useCallback(
+    (entity: Entity) => {
+      if (!bootstrap) return;
+      setIsCreatingEntity(false);
+      setSelectedEntityId(entity.id);
+
+      const targetLayer = bootstrap.layers.find((l) => l.id === entity.layerId);
+      if (targetLayer?.levelGroup === "interior") {
+        setActiveFloorId(targetLayer.id);
+        setFloorOverride(targetLayer.id);
+      } else {
+        setFloorOverride("auto");
+      }
+
+      setViewport((prev) => getViewportForEntity(entity, bootstrap, prev));
+    },
+    [bootstrap]
+  );
+
+  const handleReloadUpdates = useCallback(async () => {
+    const payload = await reload();
+    if (payload) {
+      setReloadToken((prev) => prev + 1);
+    }
+  }, [reload]);
+
+  const handleNoteLoaded = useCallback((noteFile: string, content: string) => {
+    const key = normalizeNoteKey(noteFile);
+    if (!key) return;
+    setNotePreviews((prev) => (prev[key] === content ? prev : { ...prev, [key]: content }));
+  }, []);
+
+  const handlePreviewAnchor = useCallback(
+    (anchor: LayerAnchor) => {
+      if (!activeFloor) return;
+      setAnchorDraft({ layerId: activeFloor.id, anchor });
+    },
+    [activeFloor]
+  );
+
+  const handleSaveAnchor = useCallback(
+    async (layerId: string, anchor: LayerAnchor) => {
+      const updated = await saveLayerAnchor(layerId, anchor);
+      setAnchorDraft((prev) => (prev?.layerId === layerId ? null : prev));
+      return updated;
+    },
+    [saveLayerAnchor]
+  );
+
+  const handleResetAnchor = useCallback(() => {
+    setAnchorDraft(null);
+  }, []);
 
   const selectedEntity = useMemo(() => {
     if (!bootstrap || !selectedEntityId) return null;
@@ -147,6 +361,11 @@ export function App() {
     }
     return null;
   }, [bootstrap, selectedEntityId]);
+
+  const defaultCreatePosition = useMemo<EntityPosition>(
+    () => ({ x: viewport.centerX, y: viewport.centerY }),
+    [viewport.centerX, viewport.centerY]
+  );
 
   if (loading && !bootstrap) {
     return (
@@ -178,6 +397,10 @@ export function App() {
   }
 
   const variants = baseLayer.variants ?? [];
+  const calibratorAnchor =
+    activeFloor?.kind === "child" && activeFloor.anchor
+      ? (activeFloorAnchorOverride ?? activeFloor.anchor)
+      : null;
 
   return (
     <main className="atlas-shell">
@@ -188,24 +411,35 @@ export function App() {
         </div>
 
         <div className="atlas-toolbar" role="toolbar" aria-label="Map controls">
-          {variants.length > 0 && (
-            <div className="atlas-toolbar-group" role="group" aria-label="Base layer">
-              {variants.map((variant) => (
-                <button
-                  key={variant.id}
-                  type="button"
-                  className="atlas-btn"
-                  aria-pressed={activeVariantId === variant.id}
-                  onClick={() => setActiveVariantId(variant.id)}
-                >
-                  {variant.label}
-                </button>
-              ))}
-            </div>
-          )}
+          <button
+            type="button"
+            className="atlas-btn"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search (Ctrl+K)"
+          >
+            <span>Search</span>
+            <kbd className="atlas-kbd">Ctrl+K</kbd>
+          </button>
+
+          <span className="atlas-toolbar-sep" role="separator" aria-orientation="vertical" />
 
           {variants.length > 0 && (
-            <span className="atlas-toolbar-sep" role="separator" aria-orientation="vertical" />
+            <>
+              <div className="atlas-toolbar-group" role="group" aria-label="Base layer">
+                {variants.map((variant) => (
+                  <button
+                    key={variant.id}
+                    type="button"
+                    className="atlas-btn"
+                    aria-pressed={activeVariantId === variant.id}
+                    onClick={() => setActiveVariantId(variant.id)}
+                  >
+                    {variant.label}
+                  </button>
+                ))}
+              </div>
+              <span className="atlas-toolbar-sep" role="separator" aria-orientation="vertical" />
+            </>
           )}
 
           <div className="atlas-toolbar-group" role="group" aria-label="Zoom presets">
@@ -216,48 +450,127 @@ export function App() {
               My House
             </button>
           </div>
+
+          {bootstrap.capabilities.writable && (
+            <>
+              <span className="atlas-toolbar-sep" role="separator" aria-orientation="vertical" />
+              <div className="atlas-toolbar-group" role="group" aria-label="Editing">
+                <button
+                  type="button"
+                  className="atlas-btn"
+                  aria-pressed={editMode}
+                  onClick={() => setEditMode((prev) => !prev)}
+                >
+                  Edit Mode
+                </button>
+                <button
+                  type="button"
+                  className="atlas-btn atlas-btn-accent-outline"
+                  onClick={() => {
+                    setSelectedEntityId(null);
+                    setIsCreatingEntity(true);
+                  }}
+                >
+                  + Add
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
-      <SpatialCanvas
-        bootstrap={bootstrap}
-        activeVariantId={activeVariantId}
-        activeFloorId={activeFloorId}
-        onActiveFloorChange={setActiveFloorId}
-        selectedEntityId={selectedEntityId}
-        onSelectEntity={(entity) => setSelectedEntityId(entity?.id ?? null)}
-        editMode={false}
-        onMoveEntityPin={handleMoveEntityPin}
-        viewport={viewport}
-        onViewportChange={handleViewportChange}
-        peelState={peelState}
-        floorOverride={floorOverride}
-        onFloorOverrideChange={setFloorOverride}
-      />
+      <div className="atlas-workspace">
+        <div className="atlas-canvas-pane">
+          <SpatialCanvas
+            bootstrap={bootstrap}
+            activeVariantId={activeVariantId}
+            activeFloorId={activeFloorId}
+            onActiveFloorChange={setActiveFloorId}
+            selectedEntityId={selectedEntityId}
+            onSelectEntity={(entity) => {
+              setIsCreatingEntity(false);
+              setSelectedEntityId(entity?.id ?? null);
+            }}
+            editMode={editMode}
+            onMoveEntityPin={handleMoveEntityPin}
+            viewport={viewport}
+            onViewportChange={handleViewportChange}
+            peelState={peelState}
+            floorOverride={floorOverride}
+            onFloorOverrideChange={setFloorOverride}
+            anchorOverride={activeFloorAnchorOverride}
+          />
 
-      <FloorSwitcher
-        layers={bootstrap.layers}
-        activeFloorId={activeFloorId}
-        floorOverride={floorOverride}
-        peelProgress={peelState.peelProgress}
-        isHomeFocused={peelState.isHomeFocused}
-        onSelectRoof={() => setFloorOverride("roof")}
-        onSelectFloor={(floorId) => {
-          setActiveFloorId(floorId);
-          setFloorOverride(floorId);
-        }}
-      />
-
-      {(selectedEntity || externalUpdatePending) && (
-        <div className="atlas-status-pill" role="status">
-          {selectedEntity && <span>{selectedEntity.title}</span>}
-          {externalUpdatePending && (
-            <button type="button" className="atlas-btn" onClick={() => void reload()}>
-              Reload updates
-            </button>
-          )}
+          <FloorSwitcher
+            layers={bootstrap.layers}
+            activeFloorId={activeFloorId}
+            floorOverride={floorOverride}
+            peelProgress={peelState.peelProgress}
+            isHomeFocused={peelState.isHomeFocused}
+            onSelectRoof={() => setFloorOverride("roof")}
+            onSelectFloor={(floorId) => {
+              setActiveFloorId(floorId);
+              setFloorOverride(floorId);
+            }}
+          />
         </div>
-      )}
+
+        <ContextPanel
+          bootstrap={bootstrap}
+          peelState={peelState}
+          floorOverride={floorOverride}
+          activeFloor={activeFloor}
+          selectedEntity={selectedEntity}
+          isCreatingEntity={isCreatingEntity}
+          defaultCreatePosition={defaultCreatePosition}
+          editMode={editMode}
+          haConnected={effectiveHaConnected}
+          haStates={haStates}
+          externalUpdatePending={externalUpdatePending}
+          reloadToken={reloadToken}
+          onReloadUpdates={handleReloadUpdates}
+          onDismissExternalUpdate={dismissExternalUpdate}
+          onSelectEntity={(entity) => {
+            setIsCreatingEntity(false);
+            setSelectedEntityId(entity?.id ?? null);
+          }}
+          onSelectAndPanEntity={handleSelectAndPanEntity}
+          onCancelCreate={() => setIsCreatingEntity(false)}
+          onSaveEntity={saveEntity}
+          onDeleteEntity={removeEntity}
+          onDirtyChange={setIsFormDirty}
+          onEntityCreated={(created) => {
+            setIsCreatingEntity(false);
+            setSelectedEntityId(created.id);
+          }}
+          onEntityDeleted={() => {
+            setSelectedEntityId(null);
+          }}
+          onNoteLoaded={handleNoteLoaded}
+          calibratorLayer={activeFloor}
+          calibratorAnchor={calibratorAnchor}
+          calibratorHasChanges={Boolean(
+            activeFloorAnchorOverride &&
+              activeFloor?.anchor &&
+              (activeFloorAnchorOverride.x !== activeFloor.anchor.x ||
+                activeFloorAnchorOverride.y !== activeFloor.anchor.y ||
+                activeFloorAnchorOverride.width !== activeFloor.anchor.width ||
+                activeFloorAnchorOverride.height !== activeFloor.anchor.height ||
+                activeFloorAnchorOverride.rotationDeg !== activeFloor.anchor.rotationDeg)
+          )}
+          onPreviewAnchor={handlePreviewAnchor}
+          onSaveAnchor={handleSaveAnchor}
+          onResetAnchor={handleResetAnchor}
+        />
+      </div>
+
+      <SearchPalette
+        isOpen={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        bootstrap={bootstrap}
+        notePreviews={notePreviews}
+        onSelectResult={handleSelectAndPanEntity}
+      />
     </main>
   );
 }
