@@ -150,7 +150,7 @@
 
 - [ ] **Step 1 (TDD):** Write failing `home-atlas/tests/scripts.test.ts` covering:
   - `validate-data-pack.mjs` passes on `demo-data/` and fails on a temp copy with a missing asset file or broken `noteFile`.
-  - **Review Focus #5:** `check-privacy.mjs` passes on the clean public repo, fails on a temp fixture containing a real-format UK postcode (e.g. `SW1A 1AA`) or real lat/lon literal, and in `PRIVATE_DATA_DIR` mode fails if any private street name, postcode, or binary asset hash appears in the scanned repo.
+  - **Review Focus #5:** `check-privacy.mjs` passes on the clean public repo, fails on a temp fixture containing a real-format UK postcode (e.g. `"SW1A" + " 1AA"` constructed in the test) or real lat/lon literal, and in `PRIVATE_DATA_DIR` mode fails if any private street name, postcode, or binary asset hash appears in the scanned repo.
   - `seed-from-capture.mjs` builds a complete data pack from a synthetic capture JSON + two dummy PNGs that passes `validate-data-pack.mjs`.
 - [ ] **Step 2:** Run `npm test -- tests/scripts.test.ts` to confirm failures.
 - [ ] **Step 3:** Implement all three CLI scripts and wire `validate:data` and `check:privacy` npm scripts in `home-atlas/package.json`.

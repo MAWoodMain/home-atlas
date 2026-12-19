@@ -10,7 +10,9 @@
     "build": "npm run build -w @home-atlas/shared && npm run build -w @home-atlas/server && npm run build -w @home-atlas/web",
     "typecheck": "npm run build -w @home-atlas/shared && npm run typecheck -w @home-atlas/server && npm run typecheck -w @home-atlas/web",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "validate:data": "node scripts/validate-data-pack.mjs",
+    "check:privacy": "node scripts/check-privacy.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
