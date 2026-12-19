@@ -242,6 +242,10 @@ describe("check-privacy.mjs", () => {
 
     const lat1 = "51.5007";
     const lon1 = "-0.1246";
+    const ukLon = "-0.1276";
+    const ukLat = "51.5072";
+    const usLon = "-122.4194";
+    const usLat = "37.7749";
     const latShort = "51.501";
     const lonShort = "-0.125";
     const bLat = "90" + ".0000";
@@ -253,7 +257,10 @@ describe("check-privacy.mjs", () => {
       `${lat1} ${lon1}`,
       `${latShort}, ${lonShort}`,
       `coord_${lat1},${lon1}`,
-      `${bLat}, ${bLon}`
+      `${bLat}, ${bLon}`,
+      `${ukLon}, ${ukLat}`,
+      `[${ukLon}, ${ukLat}]`,
+      `${usLon}, ${usLat}`
     ];
 
     for (const payload of coordPayloads) {

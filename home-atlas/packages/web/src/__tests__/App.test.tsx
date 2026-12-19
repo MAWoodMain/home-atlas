@@ -672,6 +672,41 @@ describe("Home Atlas App", () => {
     expect(within(panel).getByText(/410\s*W/)).toBeInTheDocument();
     unmount();
 
+    // Unavailable/unknown states should omit units (e.g. "unavailable", not "unavailable W")
+    cleanup();
+    setupMockServer({
+      bootstrap: makeDemoBootstrap({ haConnected: true }),
+      haStates: {
+        connected: true,
+        states: {
+          "sensor.demo_home_power": {
+            entityId: "sensor.demo_home_power",
+            state: "unavailable",
+            unitOfMeasurement: "W",
+            friendlyName: "Home Power Meter",
+            attributes: {}
+          },
+          "sensor.demo_next_black_bin": {
+            entityId: "sensor.demo_next_black_bin",
+            state: "unknown",
+            unitOfMeasurement: "days",
+            friendlyName: "Next Black Bin",
+            attributes: {}
+          }
+        }
+      }
+    });
+    render(<App />);
+    const unavailablePanel = await screen.findByRole("complementary", {
+      name: /inspector|overview|context/i
+    });
+    await waitFor(() => {
+      expect(within(unavailablePanel).getByText("unavailable")).toBeInTheDocument();
+    });
+    expect(within(unavailablePanel).queryByText(/unavailable\s+W/i)).not.toBeInTheDocument();
+    expect(within(unavailablePanel).getByText("unknown")).toBeInTheDocument();
+    expect(within(unavailablePanel).queryByText(/unknown\s+days/i)).not.toBeInTheDocument();
+
     // Now offline mode
     cleanup();
     setupMockServer({
@@ -709,6 +744,10 @@ describe("Home Atlas App", () => {
 
     // Live preview updates SpatialCanvas overlay rotation
     const overlay = screen.getByTestId("interior-floor-overlay");
+    expect(overlay.style.transform).toContain("rotate(22deg)");
+
+    // Clearing the numeric input while typing must not snap rotation back to 0deg
+    fireEvent.change(rotationInput, { target: { value: "" } });
     expect(overlay.style.transform).toContain("rotate(22deg)");
 
     fireEvent.click(within(panel).getByRole("button", { name: /Save Alignment/i }));

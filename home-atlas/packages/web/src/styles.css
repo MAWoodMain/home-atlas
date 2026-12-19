@@ -332,11 +332,15 @@ body,
 
 .interior-floor-overlay {
   position: absolute;
-  overflow: hidden;
   border-radius: 4px;
   box-shadow: 0 0 0 1px var(--ha-border);
   background: var(--ha-surface-solid);
   image-rendering: auto;
+}
+
+.interior-floor-img {
+  border-radius: 4px;
+  overflow: hidden;
 }
 
 @media (prefers-reduced-motion: no-preference) {

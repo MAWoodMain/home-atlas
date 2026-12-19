@@ -317,6 +317,8 @@ export function App() {
         ...entity,
         position: newPos,
         updatedAt: new Date().toISOString()
+      }).catch((err) => {
+        console.error("Failed to save entity pin position:", err);
       });
     },
     [saveEntity]

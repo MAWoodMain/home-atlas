@@ -22,8 +22,8 @@ A personal, spatially organised hub for a home and its surrounding street — bu
 ```bash
 cd home-atlas
 npm install
-npm test
 npm run build
+npm test
 ```
 
 See [home-atlas/DOCS.md](home-atlas/DOCS.md) for Home Assistant Supervisor installation and data pack configuration.

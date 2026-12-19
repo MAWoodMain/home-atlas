@@ -35,6 +35,7 @@ export function LayerCalibrator({
   const [savedToast, setSavedToast] = useState(false);
 
   const updateField = (key: keyof LayerAnchor, raw: string) => {
+    if (raw.trim() === "") return;
     const parsed = Number(raw);
     if (!Number.isFinite(parsed)) return;
 

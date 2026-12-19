@@ -44,7 +44,7 @@ export function HaSensorBadges({
         const rawState = snapshot?.state;
         const isUnavailable = rawState === "unavailable" || rawState === "unknown";
         const formattedValue = snapshot
-          ? unit
+          ? unit && !isUnavailable
             ? `${snapshot.state} ${unit}`
             : snapshot.state
           : loading

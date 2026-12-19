@@ -714,7 +714,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
             >
               {activeFloor.asset && (
                 <img
-                  className="spatial-layer-img"
+                  className="spatial-layer-img interior-floor-img"
                   data-testid="interior-floor-image"
                   src={assetUrl(activeFloor.asset)}
                   alt={activeFloor.label}

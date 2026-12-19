@@ -33,7 +33,7 @@ const UK_POSTCODE_REGEX =
 const KEYED_LAT_LON_REGEX =
   /(?:["']?\b(?:lat|latitude)\b["']?\s*[:=]\s*["']?(-?\d{1,2}\.\d{2,})["']?[^;{}]{0,120}?["']?\b(?:lon|lng|longitude)\b["']?\s*[:=]\s*["']?(-?\d{1,3}\.\d{2,})["']?|["']?\b(?:lon|lng|longitude)\b["']?\s*[:=]\s*["']?(-?\d{1,3}\.\d{2,})["']?[^;{}]{0,120}?["']?\b(?:lat|latitude)\b["']?\s*[:=]\s*["']?(-?\d{1,2}\.\d{2,})["']?)/gi;
 const LAT_LON_REGEX =
-  /(?<![\d.-])(-?\d{1,2}\.\d{3,})["']?(?:[ \t]*,\s*|[ \t]+)["']?(-?\d{1,3}\.\d{3,})(?![\d.])/g;
+  /(?<![\d.-])(-?\d{1,3}\.\d{3,})["']?(?:[ \t]*,\s*|[ \t]+)["']?(-?\d{1,3}\.\d{3,})(?![\d.])/g;
 const HA_DOMAIN_REGEX =
   /(?<![A-Za-z0-9-])(?:[a-z0-9-]+\.)+(?:ui\.nabu\.casa|duckdns\.org)(?![A-Za-z0-9-])/gi;
 const SVG_BASE64_IMAGE_REGEX = /data:image\/[^;\s"'<>]+;base64,/i;
@@ -211,14 +211,14 @@ function findLatLonMatches(text) {
     }
   }
   for (const m of text.matchAll(LAT_LON_REGEX)) {
-    const lat = Number(m[1]);
-    const lon = Number(m[2]);
+    const a = Number(m[1]);
+    const b = Number(m[2]);
     if (
-      Number.isFinite(lat) &&
-      Number.isFinite(lon) &&
-      Math.abs(lat) > 1 &&
-      Math.abs(lat) <= 90 &&
-      Math.abs(lon) <= 180
+      Number.isFinite(a) &&
+      Number.isFinite(b) &&
+      (Math.abs(a) > 1 || Math.abs(b) > 1) &&
+      ((Math.abs(a) <= 90 && Math.abs(b) <= 180) ||
+        (Math.abs(b) <= 90 && Math.abs(a) <= 180))
     ) {
       matches.push(m[0]);
     }

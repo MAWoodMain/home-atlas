@@ -31,6 +31,17 @@ jobs:
         id: addon_version
         run: |
           VERSION=$(grep -E '^version:' home-atlas/config.yaml | head -n1 | sed -E 's/^version:\s*"?([^"]+)"?/\1/' | tr -d '[:space:]')
+          if [ -z "${VERSION}" ]; then
+            echo "::error::Could not extract version from home-atlas/config.yaml"
+            exit 1
+          fi
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            EXPECTED_REF="refs/tags/v${VERSION}"
+            if [ "${GITHUB_REF}" != "${EXPECTED_REF}" ]; then
+              echo "::error::Git tag ref '${GITHUB_REF}' does not match home-atlas/config.yaml version '${VERSION}' (expected '${EXPECTED_REF}'). Update home-atlas/config.yaml before tagging."
+              exit 1
+            fi
+          fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
@@ -52,9 +63,11 @@ jobs:
         with:
           images: ghcr.io/mawoodmain/home-atlas-${{ matrix.ha_arch }}
           tags: |
-            type=raw,value=${{ steps.addon_version.outputs.version }}
-            type=raw,value=latest
+            type=raw,value=${{ steps.addon_version.outputs.version }},enable=${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}
+            type=raw,value=latest,enable=${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}
             type=ref,event=tag
+            type=ref,event=branch,enable=${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
+            type=sha,prefix=sha-,enable=${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 
       - name: Build and push add-on image
         uses: docker/build-push-action@v6

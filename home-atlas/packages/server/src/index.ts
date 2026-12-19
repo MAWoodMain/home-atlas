@@ -55,6 +55,7 @@ export async function startServer(): Promise<void> {
     server.close(() => {
       process.exit(0);
     });
+    server.closeIdleConnections?.();
   };
 
   process.on("SIGTERM", () => {
