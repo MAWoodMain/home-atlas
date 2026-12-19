@@ -68,6 +68,7 @@ describe("useAtlasData", () => {
       expect(result.current.loading).toBe(false);
     });
     expect(result.current.bootstrap?.manifest.title).toBe("Title v1");
+    expect(result.current.dataVersion).toBe(1);
     expect(result.current.externalUpdatePending).toBe(false);
 
     // Clean form -> silent refresh
@@ -82,6 +83,7 @@ describe("useAtlasData", () => {
     await waitFor(() => {
       expect(result.current.bootstrap?.manifest.title).toBe("Title v2");
     });
+    expect(result.current.dataVersion).toBe(2);
     expect(result.current.externalUpdatePending).toBe(false);
 
     // Dirty form -> flags externalUpdatePending without overwriting
@@ -96,12 +98,14 @@ describe("useAtlasData", () => {
 
     expect(result.current.externalUpdatePending).toBe(true);
     expect(result.current.bootstrap?.manifest.title).toBe("Title v2");
+    expect(result.current.dataVersion).toBe(2);
 
     // Manual reload applies update and clears pending flag
     await act(async () => {
       await result.current.reload();
     });
     expect(result.current.bootstrap?.manifest.title).toBe("Title v3");
+    expect(result.current.dataVersion).toBe(3);
     expect(result.current.externalUpdatePending).toBe(false);
   });
 });

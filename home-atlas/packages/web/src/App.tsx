@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   clampNormalized,
   computeRoofPeelState,
@@ -9,7 +9,7 @@ import {
   type LayerAnchor,
   type ViewportState
 } from "@home-atlas/shared";
-import { fetchHaStates } from "./api.js";
+import { fetchHaStates, fetchNote } from "./api.js";
 import { ContextPanel } from "./components/ContextPanel.js";
 import { FloorSwitcher, type FloorOverride } from "./components/FloorSwitcher.js";
 import { SearchPalette } from "./components/SearchPalette.js";
@@ -34,7 +34,7 @@ function normalizeNoteKey(noteFile: string): string {
   return noteFile.trim().replace(/^\/+/, "").replace(/^notes\//, "");
 }
 
-function getViewportForEntity(
+export function getViewportForEntity(
   entity: Entity,
   bootstrap: BootstrapPayload,
   currentViewport: ViewportState
@@ -47,14 +47,29 @@ function getViewportForEntity(
     let centerX = anchor.x;
     let centerY = anchor.y;
     if (entity.position) {
-      const localDx = (entity.position.x - 0.5) * anchor.width;
-      const localDy = (entity.position.y - 0.5) * anchor.height;
+      const baseLayer =
+        bootstrap.layers.find((l) => l.id === bootstrap.manifest.defaultLayerId) ??
+        bootstrap.layers.find((l) => l.kind === "base") ??
+        bootstrap.layers[0];
+      const baseWidth =
+        baseLayer?.dimensions.width && baseLayer.dimensions.width > 0
+          ? baseLayer.dimensions.width
+          : 1;
+      const baseHeight =
+        baseLayer?.dimensions.height && baseLayer.dimensions.height > 0
+          ? baseLayer.dimensions.height
+          : 1;
+
+      const localDxPx = (entity.position.x - 0.5) * anchor.width * baseWidth;
+      const localDyPx = (entity.position.y - 0.5) * anchor.height * baseHeight;
       const rad = (anchor.rotationDeg * Math.PI) / 180;
       const cos = Math.cos(rad);
       const sin = Math.sin(rad);
+      const rotDxPx = localDxPx * cos - localDyPx * sin;
+      const rotDyPx = localDxPx * sin + localDyPx * cos;
       const rotated = clampNormalized({
-        x: anchor.x + (localDx * cos - localDy * sin),
-        y: anchor.y + (localDx * sin + localDy * cos)
+        x: anchor.x + rotDxPx / baseWidth,
+        y: anchor.y + rotDyPx / baseHeight
       });
       centerX = rotated.x;
       centerY = rotated.y;
@@ -87,11 +102,14 @@ function getViewportForEntity(
 
 export function App() {
   const [isFormDirty, setIsFormDirty] = useState(false);
+  const isFormDirtyRef = useRef(false);
+  isFormDirtyRef.current = isFormDirty;
 
   const {
     bootstrap,
     loading,
     error,
+    dataVersion,
     externalUpdatePending,
     dismissExternalUpdate,
     reload,
@@ -110,6 +128,10 @@ export function App() {
   const [floorOverride, setFloorOverride] = useState<FloorOverride>("auto");
   const [reloadToken, setReloadToken] = useState(0);
   const [notePreviews, setNotePreviews] = useState<Record<string, string>>({});
+  const attemptedNoteFetchRef = useRef<{ version: number; keys: Set<string> }>({
+    version: -1,
+    keys: new Set()
+  });
 
   const [anchorDraft, setAnchorDraft] = useState<{
     layerId: string;
@@ -300,9 +322,27 @@ export function App() {
     [saveEntity]
   );
 
+  const confirmDiscardIfDirty = useCallback((): boolean => {
+    if (!isFormDirtyRef.current) return true;
+    if (typeof window !== "undefined" && typeof window.confirm === "function") {
+      return window.confirm("You have unsaved changes. Discard them?");
+    }
+    return true;
+  }, []);
+
+  const handleSelectEntity = useCallback(
+    (entity: Entity | null) => {
+      if (!confirmDiscardIfDirty()) return;
+      setIsCreatingEntity(false);
+      setSelectedEntityId(entity?.id ?? null);
+    },
+    [confirmDiscardIfDirty]
+  );
+
   const handleSelectAndPanEntity = useCallback(
     (entity: Entity) => {
       if (!bootstrap) return;
+      if (!confirmDiscardIfDirty()) return;
       setIsCreatingEntity(false);
       setSelectedEntityId(entity.id);
 
@@ -316,7 +356,7 @@ export function App() {
 
       setViewport((prev) => getViewportForEntity(entity, bootstrap, prev));
     },
-    [bootstrap]
+    [bootstrap, confirmDiscardIfDirty]
   );
 
   const handleReloadUpdates = useCallback(async () => {
@@ -326,11 +366,66 @@ export function App() {
     }
   }, [reload]);
 
-  const handleNoteLoaded = useCallback((noteFile: string, content: string) => {
-    const key = normalizeNoteKey(noteFile);
-    if (!key) return;
-    setNotePreviews((prev) => (prev[key] === content ? prev : { ...prev, [key]: content }));
-  }, []);
+  const handleNoteLoaded = useCallback(
+    (noteFile: string, content: string) => {
+      const key = normalizeNoteKey(noteFile);
+      if (!key) return;
+      if (attemptedNoteFetchRef.current.version === dataVersion) {
+        attemptedNoteFetchRef.current.keys.add(key);
+      }
+      setNotePreviews((prev) => (prev[key] === content ? prev : { ...prev, [key]: content }));
+    },
+    [dataVersion]
+  );
+
+  // Lazily load uncached/stale Markdown notes when SearchPalette opens so note search works globally.
+  useEffect(() => {
+    if (!searchOpen || !bootstrap) return;
+
+    if (attemptedNoteFetchRef.current.version !== dataVersion) {
+      attemptedNoteFetchRef.current = { version: dataVersion, keys: new Set() };
+    }
+
+    const noteFilesToFetch: string[] = [];
+    for (const list of Object.values(bootstrap.entities)) {
+      for (const entity of list) {
+        if (!entity.noteFile) continue;
+        const key = normalizeNoteKey(entity.noteFile);
+        if (!key || attemptedNoteFetchRef.current.keys.has(key)) continue;
+        attemptedNoteFetchRef.current.keys.add(key);
+        noteFilesToFetch.push(entity.noteFile);
+      }
+    }
+
+    if (noteFilesToFetch.length === 0) return;
+
+    let cancelled = false;
+    void Promise.allSettled(
+      noteFilesToFetch.map(async (noteFile) => {
+        const res = await fetchNote(noteFile);
+        return { key: normalizeNoteKey(noteFile), content: res.content };
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      setNotePreviews((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const result of results) {
+          if (result.status === "fulfilled" && result.value.key) {
+            if (next[result.value.key] !== result.value.content) {
+              next[result.value.key] = result.value.content;
+              changed = true;
+            }
+          }
+        }
+        return changed ? next : prev;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bootstrap, dataVersion, searchOpen]);
 
   const handlePreviewAnchor = useCallback(
     (anchor: LayerAnchor) => {
@@ -467,6 +562,7 @@ export function App() {
                   type="button"
                   className="atlas-btn atlas-btn-accent-outline"
                   onClick={() => {
+                    if (!confirmDiscardIfDirty()) return;
                     setSelectedEntityId(null);
                     setIsCreatingEntity(true);
                   }}
@@ -487,10 +583,7 @@ export function App() {
             activeFloorId={activeFloorId}
             onActiveFloorChange={setActiveFloorId}
             selectedEntityId={selectedEntityId}
-            onSelectEntity={(entity) => {
-              setIsCreatingEntity(false);
-              setSelectedEntityId(entity?.id ?? null);
-            }}
+            onSelectEntity={handleSelectEntity}
             editMode={editMode}
             onMoveEntityPin={handleMoveEntityPin}
             viewport={viewport}
@@ -528,14 +621,15 @@ export function App() {
           haStates={haStates}
           externalUpdatePending={externalUpdatePending}
           reloadToken={reloadToken}
+          dataVersion={dataVersion}
           onReloadUpdates={handleReloadUpdates}
           onDismissExternalUpdate={dismissExternalUpdate}
-          onSelectEntity={(entity) => {
-            setIsCreatingEntity(false);
-            setSelectedEntityId(entity?.id ?? null);
-          }}
+          onSelectEntity={handleSelectEntity}
           onSelectAndPanEntity={handleSelectAndPanEntity}
-          onCancelCreate={() => setIsCreatingEntity(false)}
+          onCancelCreate={() => {
+            if (!confirmDiscardIfDirty()) return;
+            setIsCreatingEntity(false);
+          }}
           onSaveEntity={saveEntity}
           onDeleteEntity={removeEntity}
           onDirtyChange={setIsFormDirty}

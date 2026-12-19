@@ -21,6 +21,7 @@ export interface UseAtlasDataResult {
   bootstrap: BootstrapPayload | null;
   loading: boolean;
   error: string | null;
+  dataVersion: number;
   externalUpdatePending: boolean;
   dismissExternalUpdate: () => void;
   reload: () => Promise<BootstrapPayload | null>;
@@ -37,6 +38,7 @@ export function useAtlasData(options: UseAtlasDataOptions = {}): UseAtlasDataRes
   const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [dataVersion, setDataVersion] = useState<number>(0);
   const [externalUpdatePending, setExternalUpdatePending] = useState<boolean>(false);
 
   const isFormDirtyRef = useRef<boolean>(Boolean(options.isFormDirty));
@@ -58,6 +60,7 @@ export function useAtlasData(options: UseAtlasDataOptions = {}): UseAtlasDataRes
       setBootstrap(payload);
       setError(null);
       setExternalUpdatePending(false);
+      setDataVersion((v) => v + 1);
       return payload;
     } catch (err) {
       if (!mountedRef.current || seq !== requestSeqRef.current) {
@@ -168,6 +171,7 @@ export function useAtlasData(options: UseAtlasDataOptions = {}): UseAtlasDataRes
     bootstrap,
     loading,
     error,
+    dataVersion,
     externalUpdatePending,
     dismissExternalUpdate,
     reload,

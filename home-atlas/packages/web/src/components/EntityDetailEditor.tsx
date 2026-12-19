@@ -21,6 +21,7 @@ export interface EntityDetailEditorProps {
   haConnected: boolean;
   haStates: Record<string, HaStateSnapshot>;
   reloadToken: number;
+  dataVersion: number;
   onBack: () => void;
   onSaveEntity: (
     collection: string,
@@ -312,6 +313,7 @@ export function EntityDetailEditor({
   haConnected,
   haStates,
   reloadToken,
+  dataVersion,
   onBack,
   onSaveEntity,
   onDeleteEntity,
@@ -321,21 +323,31 @@ export function EntityDetailEditor({
   onNoteLoaded
 }: EntityDetailEditorProps) {
   const formId = useId();
+  const [createdEntity, setCreatedEntity] = useState<Entity | null>(null);
+  const effectiveEntity = entity ?? createdEntity;
+  const effectiveCreating = isCreating && !createdEntity;
+
   const [isEditing, setIsEditing] = useState(isCreating);
   const [loadedNoteContent, setLoadedNoteContent] = useState("");
   const [noteLoading, setNoteLoading] = useState(false);
+  const [noteHydrated, setNoteHydrated] = useState<boolean>(
+    () => effectiveCreating || !effectiveEntity?.noteFile
+  );
   const [noteLoadError, setNoteLoadError] = useState<string | null>(null);
 
-  const [draft, setDraft] = useState<DraftState>(() =>
-    entity
-      ? buildDraftFromEntity(entity, "")
-      : buildCreateDraft(bootstrap, activeFloorId, isInteriorContext, defaultPosition)
-  );
-  const [baseline, setBaseline] = useState<DraftState>(() =>
-    entity
-      ? buildDraftFromEntity(entity, "")
-      : buildCreateDraft(bootstrap, activeFloorId, isInteriorContext, defaultPosition)
-  );
+  const [formState, setFormState] = useState<{ draft: DraftState; baseline: DraftState }>(() => {
+    const initial = effectiveEntity
+      ? buildDraftFromEntity(effectiveEntity, "")
+      : buildCreateDraft(bootstrap, activeFloorId, isInteriorContext, defaultPosition);
+    return { draft: initial, baseline: initial };
+  });
+  const { draft, baseline } = formState;
+  const setDraft = (updater: DraftState | ((prev: DraftState) => DraftState)) => {
+    setFormState((prev) => ({
+      ...prev,
+      draft: typeof updater === "function" ? updater(prev.draft) : updater
+    }));
+  };
 
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -345,10 +357,24 @@ export function EntityDetailEditor({
   const [customValInput, setCustomValInput] = useState("");
 
   const syncedReloadTokenRef = useRef<number>(reloadToken);
+  const pendingCreateIdRef = useRef<string | null>(null);
+  const skipNextNoteFetchRef = useRef<{
+    noteFile: string;
+    content: string;
+    dataVersion: number;
+  } | null>(null);
+  const lastNoteFetchTriggerRef = useRef<{
+    entityId: string | undefined;
+    noteFile: string | undefined;
+    reloadToken: number;
+    dataVersion: number;
+  } | null>(null);
+  const noteHydratedRef = useRef<boolean>(noteHydrated);
+  noteHydratedRef.current = noteHydrated;
 
   const isDirty = useMemo(() => {
     if (!isEditing) return false;
-    if (isCreating) {
+    if (effectiveCreating) {
       return (
         draft.title.trim().length > 0 ||
         draft.shortLabel.trim().length > 0 ||
@@ -369,7 +395,7 @@ export function EntityDetailEditor({
       draft.hasPosition !== baseline.hasPosition ||
       !areFieldsEqual(draft.fields, baseline.fields)
     );
-  }, [baseline, draft, isCreating, isEditing]);
+  }, [baseline, draft, effectiveCreating, isEditing]);
 
   const isDirtyRef = useRef(isDirty);
   isDirtyRef.current = isDirty;
@@ -388,18 +414,19 @@ export function EntityDetailEditor({
   useEffect(() => {
     const reloadChanged = reloadToken !== syncedReloadTokenRef.current;
 
-    if (isCreating) {
+    if (effectiveCreating) {
       if (reloadChanged) {
         syncedReloadTokenRef.current = reloadToken;
+        pendingCreateIdRef.current = null;
         const fresh = buildCreateDraft(
           bootstrap,
           activeFloorId,
           isInteriorContext,
           defaultPosition
         );
-        setDraft(fresh);
-        setBaseline(fresh);
+        setFormState({ draft: fresh, baseline: fresh });
         setLoadedNoteContent("");
+        setNoteHydrated(true);
         setIsEditing(true);
         setSaveError(null);
         setConfirmDelete(false);
@@ -407,55 +434,101 @@ export function EntityDetailEditor({
       return;
     }
 
-    if (!entity) return;
+    if (!effectiveEntity) return;
 
     if (reloadChanged) {
       syncedReloadTokenRef.current = reloadToken;
-      const fresh = buildDraftFromEntity(entity, "");
-      setDraft(fresh);
-      setBaseline(fresh);
+      const fresh = buildDraftFromEntity(effectiveEntity, "");
+      setFormState({ draft: fresh, baseline: fresh });
       setLoadedNoteContent("");
+      setNoteHydrated(!effectiveEntity.noteFile);
       setSaveError(null);
       setConfirmDelete(false);
     } else if (!isDirtyRef.current) {
-      const fresh = buildDraftFromEntity(entity, loadedNoteContent);
-      setDraft(fresh);
-      setBaseline(fresh);
+      const fresh = buildDraftFromEntity(effectiveEntity, loadedNoteContent);
+      setFormState({ draft: fresh, baseline: fresh });
     }
   }, [
     activeFloorId,
     bootstrap,
     defaultPosition,
-    entity,
-    isCreating,
+    effectiveCreating,
+    effectiveEntity,
     isInteriorContext,
     loadedNoteContent,
     reloadToken
   ]);
 
-  // Fetch Markdown note when viewing an entity with noteFile (or after manual reload).
+  // Fetch Markdown note when viewing an entity with noteFile, after manual reload, or on clean SSE dataVersion bump.
   useEffect(() => {
-    if (isCreating || !entity?.noteFile) {
+    if (effectiveCreating || !effectiveEntity?.noteFile) {
+      lastNoteFetchTriggerRef.current = {
+        entityId: effectiveEntity?.id,
+        noteFile: effectiveEntity?.noteFile,
+        reloadToken,
+        dataVersion
+      };
       setLoadedNoteContent("");
       setNoteLoading(false);
+      setNoteHydrated(true);
       setNoteLoadError(null);
       return;
     }
 
-    const noteFile = entity.noteFile;
+    const noteFile = effectiveEntity.noteFile;
+    const prevTrigger = lastNoteFetchTriggerRef.current;
+    const identityOrReloadChanged =
+      !prevTrigger ||
+      prevTrigger.entityId !== effectiveEntity.id ||
+      prevTrigger.noteFile !== noteFile ||
+      prevTrigger.reloadToken !== reloadToken;
+
+    lastNoteFetchTriggerRef.current = {
+      entityId: effectiveEntity.id,
+      noteFile,
+      reloadToken,
+      dataVersion
+    };
+
+    const skipInfo = skipNextNoteFetchRef.current;
+    if (
+      skipInfo &&
+      skipInfo.noteFile === noteFile &&
+      skipInfo.dataVersion === dataVersion &&
+      identityOrReloadChanged
+    ) {
+      skipNextNoteFetchRef.current = null;
+      setLoadedNoteContent(skipInfo.content);
+      setNoteLoading(false);
+      setNoteHydrated(true);
+      setNoteLoadError(null);
+      return;
+    }
+
+    if (!identityOrReloadChanged && isDirtyRef.current && noteHydratedRef.current) {
+      return;
+    }
+
     let cancelled = false;
     setNoteLoading(true);
+    setNoteHydrated(false);
     setNoteLoadError(null);
 
     fetchNote(noteFile)
       .then((res) => {
         if (cancelled) return;
         setLoadedNoteContent(res.content);
+        setNoteHydrated(true);
         onNoteLoaded?.(noteFile, res.content);
-        setBaseline((prev) => ({ ...prev, noteContent: res.content }));
-        if (!isDirtyRef.current) {
-          setDraft((prev) => ({ ...prev, noteContent: res.content }));
-        }
+        setFormState((prev) => {
+          if (prev.draft.noteContent !== prev.baseline.noteContent) {
+            return prev;
+          }
+          return {
+            draft: { ...prev.draft, noteContent: res.content },
+            baseline: { ...prev.baseline, noteContent: res.content }
+          };
+        });
       })
       .catch((err) => {
         if (cancelled) return;
@@ -463,6 +536,7 @@ export function EntityDetailEditor({
         // Missing note file on disk is non-fatal; user can create it on save.
         if (msg.toLowerCase().includes("not found") || msg.includes("404")) {
           setLoadedNoteContent("");
+          setNoteHydrated(true);
         } else {
           setNoteLoadError(msg);
         }
@@ -474,25 +548,27 @@ export function EntityDetailEditor({
     return () => {
       cancelled = true;
     };
-  }, [entity?.id, entity?.noteFile, isCreating, onNoteLoaded, reloadToken]);
+  }, [dataVersion, effectiveCreating, effectiveEntity?.id, effectiveEntity?.noteFile, onNoteLoaded, reloadToken]);
 
   const activeCollection = useMemo(() => {
-    const colId = isCreating ? draft.collection : (entity?.collection ?? draft.collection);
+    const colId = effectiveCreating
+      ? draft.collection
+      : (effectiveEntity?.collection ?? draft.collection);
     return bootstrap.manifest.collections.find((c) => c.id === colId) ?? null;
-  }, [bootstrap.manifest.collections, draft.collection, entity?.collection, isCreating]);
+  }, [bootstrap.manifest.collections, draft.collection, effectiveCreating, effectiveEntity?.collection]);
 
   const schemaFields: FieldSchemaItem[] = activeCollection?.fieldSchema ?? [];
   const schemaKeys = useMemo(() => new Set(schemaFields.map((f) => f.key)), [schemaFields]);
 
   const extraFieldKeys = useMemo(() => {
-    const source = isEditing ? draft.fields : (entity?.fields ?? {});
+    const source = isEditing ? draft.fields : (effectiveEntity?.fields ?? {});
     return Object.keys(source).filter((key) => !schemaKeys.has(key));
-  }, [draft.fields, entity?.fields, isEditing, schemaKeys]);
+  }, [draft.fields, effectiveEntity?.fields, isEditing, schemaKeys]);
 
   const layerLabel = useMemo(() => {
-    const id = isEditing ? draft.layerId : (entity?.layerId ?? draft.layerId);
+    const id = isEditing ? draft.layerId : (effectiveEntity?.layerId ?? draft.layerId);
     return bootstrap.layers.find((l) => l.id === id)?.label ?? id;
-  }, [bootstrap.layers, draft.layerId, entity?.layerId, isEditing]);
+  }, [bootstrap.layers, draft.layerId, effectiveEntity?.layerId, isEditing]);
 
   const handleCollectionChange = (newCollectionId: string) => {
     const col = bootstrap.manifest.collections.find((c) => c.id === newCollectionId);
@@ -547,13 +623,18 @@ export function EntityDetailEditor({
     }
 
     const trimmedShort = draft.shortLabel.trim() || trimmedTitle.slice(0, 18);
-    const targetCollection = isCreating
+    const targetCollection = effectiveCreating
       ? draft.collection
-      : (entity?.collection ?? draft.collection);
+      : (effectiveEntity?.collection ?? draft.collection);
 
     const generatedId =
-      draft.id.trim() ||
-      `${targetCollection}-${slugifyId(trimmedTitle) || "item"}-${Date.now().toString(36)}`;
+      effectiveEntity?.id ??
+      (draft.id.trim() ||
+        pendingCreateIdRef.current ||
+        `${targetCollection}-${slugifyId(trimmedTitle) || "item"}-${Date.now().toString(36)}`);
+    if (effectiveCreating) {
+      pendingCreateIdRef.current = generatedId;
+    }
 
     const parsedTags = draft.tagsText
       .split(",")
@@ -573,7 +654,7 @@ export function EntityDetailEditor({
       }
     }
 
-    let position: EntityPosition | undefined = entity?.position;
+    let position: EntityPosition | undefined = effectiveEntity?.position;
     if (draft.hasPosition) {
       const x = Number(draft.posX);
       const y = Number(draft.posY);
@@ -587,15 +668,21 @@ export function EntityDetailEditor({
       position = undefined;
     }
 
-    const noteChanged = draft.noteContent !== baseline.noteContent;
+    const noteRequiresHydration = !effectiveCreating && Boolean(effectiveEntity?.noteFile);
+    const canWriteNote = !noteRequiresHydration || noteHydrated;
+    const noteChanged = canWriteNote && draft.noteContent !== baseline.noteContent;
     const hasNoteContent = draft.noteContent.trim().length > 0;
-    let targetNoteFile = entity?.noteFile ?? draft.noteFile;
-    if (!targetNoteFile && (noteChanged || hasNoteContent)) {
+    let targetNoteFile = effectiveEntity?.noteFile ?? draft.noteFile;
+    if (!targetNoteFile && canWriteNote && (noteChanged || hasNoteContent)) {
       targetNoteFile = `notes/${generatedId}.md`;
     }
 
+    const shouldWriteNote = Boolean(
+      targetNoteFile && canWriteNote && (effectiveCreating ? hasNoteContent : noteChanged)
+    );
+
     const nextEntity: Entity = {
-      ...(entity ?? {}),
+      ...(effectiveEntity ?? {}),
       id: generatedId,
       collection: targetCollection,
       title: trimmedTitle,
@@ -611,20 +698,33 @@ export function EntityDetailEditor({
 
     setSaving(true);
     try {
-      const saved = await onSaveEntity(targetCollection, nextEntity, { create: isCreating });
-      if (targetNoteFile && (noteChanged || (isCreating && hasNoteContent))) {
+      let latestNoteContent = loadedNoteContent;
+      if (shouldWriteNote && targetNoteFile) {
         const savedNote = await saveNote(normalizeNoteName(targetNoteFile), draft.noteContent);
+        latestNoteContent = savedNote.content;
+        skipNextNoteFetchRef.current = {
+          noteFile: targetNoteFile,
+          content: savedNote.content,
+          dataVersion
+        };
         setLoadedNoteContent(savedNote.content);
+        setNoteHydrated(true);
         onNoteLoaded?.(targetNoteFile, savedNote.content);
       }
 
-      const nextBaseline = buildDraftFromEntity(saved, draft.noteContent);
-      setBaseline(nextBaseline);
-      setDraft(nextBaseline);
+      const saved = await onSaveEntity(targetCollection, nextEntity, { create: effectiveCreating });
+      if (effectiveCreating) {
+        setCreatedEntity(saved);
+        pendingCreateIdRef.current = null;
+      }
+
+      const finalNoteContent = canWriteNote ? draft.noteContent : latestNoteContent;
+      const nextBaseline = buildDraftFromEntity(saved, finalNoteContent);
+      setFormState({ draft: nextBaseline, baseline: nextBaseline });
       setIsEditing(false);
       onDirtyChange(false);
 
-      if (isCreating) {
+      if (effectiveCreating) {
         onEntityCreated?.(saved);
       }
     } catch (err) {
@@ -636,24 +736,24 @@ export function EntityDetailEditor({
 
   const handleCancelEdit = () => {
     setSaveError(null);
-    if (isCreating) {
+    if (effectiveCreating) {
       onDirtyChange(false);
       onBack();
       return;
     }
-    setDraft(baseline);
+    setFormState((prev) => ({ draft: prev.baseline, baseline: prev.baseline }));
     setIsEditing(false);
     onDirtyChange(false);
   };
 
   const handleDelete = async () => {
-    if (!entity) return;
+    if (!effectiveEntity) return;
     setDeleting(true);
     setSaveError(null);
     try {
-      await onDeleteEntity(entity.collection, entity.id);
+      await onDeleteEntity(effectiveEntity.collection, effectiveEntity.id);
       onDirtyChange(false);
-      onEntityDeleted?.(entity.id);
+      onEntityDeleted?.(effectiveEntity.id);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : String(err));
       setDeleting(false);
@@ -661,6 +761,7 @@ export function EntityDetailEditor({
   };
 
   const canWrite = bootstrap.capabilities.writable;
+  const noteBlocked = !effectiveCreating && Boolean(effectiveEntity?.noteFile) && !noteHydrated;
 
   return (
     <div className="entity-inspector">
@@ -669,13 +770,13 @@ export function EntityDetailEditor({
           ← Back to Overview
         </button>
 
-        {!isCreating && !isEditing && canWrite && entity && (
+        {!effectiveCreating && !isEditing && canWrite && effectiveEntity && (
           <button
             type="button"
             className="atlas-btn atlas-btn-primary"
             onClick={() => {
-              setBaseline(buildDraftFromEntity(entity, loadedNoteContent));
-              setDraft(buildDraftFromEntity(entity, loadedNoteContent));
+              const fresh = buildDraftFromEntity(effectiveEntity, loadedNoteContent);
+              setFormState({ draft: fresh, baseline: fresh });
               setIsEditing(true);
             }}
           >
@@ -684,18 +785,18 @@ export function EntityDetailEditor({
         )}
       </div>
 
-      {!isEditing && entity ? (
+      {!isEditing && effectiveEntity ? (
         <article className="entity-view">
           <header className="entity-view-header">
             <div className="entity-badges">
-              <span className="atlas-chip">{activeCollection?.label ?? entity.collection}</span>
+              <span className="atlas-chip">{activeCollection?.label ?? effectiveEntity.collection}</span>
               <span className="atlas-chip atlas-chip-muted">{layerLabel}</span>
-              {entity.isHome && <span className="atlas-chip atlas-chip-home">Home</span>}
+              {effectiveEntity.isHome && <span className="atlas-chip atlas-chip-home">Home</span>}
             </div>
-            <h2 className="entity-title">{entity.title}</h2>
-            {entity.tags.length > 0 && (
+            <h2 className="entity-title">{effectiveEntity.title}</h2>
+            {effectiveEntity.tags.length > 0 && (
               <div className="entity-tags" aria-label="Tags">
-                {entity.tags.map((tag) => (
+                {effectiveEntity.tags.map((tag) => (
                   <span key={tag} className="entity-tag">
                     #{tag}
                   </span>
@@ -704,11 +805,11 @@ export function EntityDetailEditor({
             )}
           </header>
 
-          {entity.haEntities && entity.haEntities.length > 0 && (
+          {effectiveEntity.haEntities && effectiveEntity.haEntities.length > 0 && (
             <section className="entity-section" aria-label="Live sensors">
               <h3 className="entity-section-heading">Home Assistant</h3>
               <HaSensorBadges
-                haEntities={entity.haEntities}
+                haEntities={effectiveEntity.haEntities}
                 haConnected={haConnected}
                 states={haStates}
               />
@@ -720,7 +821,7 @@ export function EntityDetailEditor({
               <h3 className="entity-section-heading">Details</h3>
               <dl className="entity-fields-dl">
                 {schemaFields.map((item) => {
-                  const val = entity.fields[item.key];
+                  const val = effectiveEntity.fields[item.key];
                   if (val === undefined || val === "") return null;
                   return (
                     <div key={item.key} className="entity-field-row">
@@ -746,7 +847,7 @@ export function EntityDetailEditor({
                   );
                 })}
                 {extraFieldKeys.map((key) => {
-                  const val = entity.fields[key];
+                  const val = effectiveEntity.fields[key];
                   if (val === undefined || val === "") return null;
                   return (
                     <div key={key} className="entity-field-row">
@@ -779,10 +880,10 @@ export function EntityDetailEditor({
       ) : (
         <form className="entity-edit-form" onSubmit={(e) => void handleSave(e)}>
           <h2 className="entity-form-heading">
-            {isCreating ? "Add New Item" : `Edit ${entity?.title ?? "Item"}`}
+            {effectiveCreating ? "Add New Item" : `Edit ${effectiveEntity?.title ?? "Item"}`}
           </h2>
 
-          {isCreating && (
+          {effectiveCreating && (
             <div className="form-field">
               <label htmlFor={`${formId}-collection`}>Collection</label>
               <select
@@ -981,8 +1082,11 @@ export function EntityDetailEditor({
             <textarea
               id={`${formId}-note`}
               rows={6}
+              disabled={noteBlocked}
               value={draft.noteContent}
-              placeholder="# Notes&#10;Write Markdown notes here…"
+              placeholder={
+                noteBlocked ? "Loading note…" : "# Notes\nWrite Markdown notes here…"
+              }
               onChange={(e) => setDraft((prev) => ({ ...prev, noteContent: e.target.value }))}
             />
           </div>
@@ -994,7 +1098,11 @@ export function EntityDetailEditor({
           )}
 
           <div className="form-actions">
-            <button type="submit" className="atlas-btn atlas-btn-primary" disabled={saving}>
+            <button
+              type="submit"
+              className="atlas-btn atlas-btn-primary"
+              disabled={saving || (noteBlocked && noteLoading)}
+            >
               {saving ? "Saving…" : "Save"}
             </button>
             <button
@@ -1006,7 +1114,7 @@ export function EntityDetailEditor({
               Cancel
             </button>
 
-            {!isCreating && entity && (
+            {!effectiveCreating && effectiveEntity && (
               <div className="form-delete-group">
                 {!confirmDelete ? (
                   <button

@@ -3,7 +3,7 @@ import "../setupTests.js";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BootstrapPayload, HaStatesResponse } from "@home-atlas/shared";
-import { App } from "../App.js";
+import { App, getViewportForEntity } from "../App.js";
 
 function makeDemoBootstrap(options?: { haConnected?: boolean; title?: string }): BootstrapPayload {
   return {
@@ -311,6 +311,7 @@ interface MockServerOptions {
   bootstrap?: BootstrapPayload;
   haStates?: HaStatesResponse;
   notes?: Record<string, string>;
+  holdNoteGet?: (name: string) => Promise<void> | undefined;
 }
 
 function setupMockServer(options: MockServerOptions = {}) {
@@ -360,6 +361,10 @@ function setupMockServer(options: MockServerOptions = {}) {
 
     if (url.includes("/api/notes/") && method === "GET") {
       const name = decodeURIComponent(url.split("/api/notes/")[1]);
+      const gate = options.holdNoteGet?.(name);
+      if (gate) {
+        await gate;
+      }
       const content = notes.get(name) ?? "";
       return new Response(JSON.stringify({ name, content }), {
         status: 200,
@@ -456,6 +461,10 @@ function setupMockServer(options: MockServerOptions = {}) {
 
   return {
     calls,
+    notes,
+    setNote: (name: string, content: string) => {
+      notes.set(name, content);
+    },
     setBootstrap: (next: BootstrapPayload) => {
       currentBootstrap = structuredClone(next);
     },
@@ -768,5 +777,244 @@ describe("Home Atlas App", () => {
         server.calls.some((c) => c.method === "DELETE" && c.url.includes("/api/entities/houses/"))
       ).toBe(true);
     });
+
+    for (const call of server.calls) {
+      expect(call.url.startsWith("./api/")).toBe(true);
+    }
+  });
+
+  it("does not overwrite Markdown note with empty string when delayed fetchNote resolves after editing Title", async () => {
+    let releaseNote!: () => void;
+    const noteGate = new Promise<void>((resolve) => {
+      releaseNote = resolve;
+    });
+
+    const server = setupMockServer({
+      notes: {
+        "house-14.md": "# House 14\n\nImportant stopcock details."
+      },
+      holdNoteGet: (name) => (name === "house-14.md" ? noteGate : undefined)
+    });
+
+    render(<App />);
+    await screen.findByText("14 Oakwood Close (Home)");
+
+    fireEvent.click(screen.getByRole("button", { name: "14 Oakwood Close (Home)" }));
+    const panel = screen.getByRole("complementary", { name: /inspector|overview|context/i });
+
+    // Enter edit mode before fetchNote resolves
+    fireEvent.click(within(panel).getByRole("button", { name: /^Edit$/i }));
+
+    const noteTextarea = within(panel).getByLabelText(/Markdown Note/i) as HTMLTextAreaElement;
+    expect(noteTextarea).toBeDisabled();
+    expect(noteTextarea.placeholder).toMatch(/Loading note/i);
+
+    const titleInput = within(panel).getByLabelText("Title") as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "14 Oakwood Close — Renamed" } });
+
+    // Resolve delayed fetchNote after Title was already edited
+    await act(async () => {
+      releaseNote();
+    });
+
+    await waitFor(() => {
+      expect(noteTextarea).not.toBeDisabled();
+      expect(noteTextarea.value).toBe("# House 14\n\nImportant stopcock details.");
+    });
+
+    fireEvent.click(within(panel).getByRole("button", { name: /^Save$/i }));
+
+    await waitFor(() => {
+      expect(
+        server.calls.some(
+          (c) => c.method === "PUT" && c.url.includes("/api/entities/houses/house-14")
+        )
+      ).toBe(true);
+    });
+
+    // Note on disk must NOT have been overwritten
+    expect(
+      server.calls.some((c) => c.method === "PUT" && c.url.includes("/api/notes/house-14.md"))
+    ).toBe(false);
+    expect(server.notes.get("house-14.md")).toBe("# House 14\n\nImportant stopcock details.");
+  });
+
+  it("re-fetches active Markdown note on clean SSE change event", async () => {
+    const server = setupMockServer({
+      notes: {
+        "house-14.md": "# Notes\n\nBefore AI edit."
+      }
+    });
+    render(<App />);
+
+    await screen.findByText("14 Oakwood Close (Home)");
+    fireEvent.click(screen.getByRole("button", { name: "14 Oakwood Close (Home)" }));
+
+    const panel = screen.getByRole("complementary", { name: /inspector|overview|context/i });
+    await waitFor(() => {
+      expect(within(panel).getByText(/Before AI edit\./i)).toBeInTheDocument();
+    });
+
+    server.setNote("house-14.md", "# Notes\n\nUpdated by AI agent.");
+    await act(async () => {
+      server.emitSseChange("notes/house-14.md");
+    });
+
+    await waitFor(() => {
+      expect(within(panel).getByText(/Updated by AI agent\./i)).toBeInTheDocument();
+    });
+  });
+
+  it("lazily loads unvisited notes when SearchPalette opens and matches terms inside them", async () => {
+    const server = setupMockServer({
+      notes: {
+        "house-14.md": "# 14 Notes\n\nMain stopcock is behind the washing machine.",
+        "bins.md": "# Bin Notes\n\nPut the green bin out on Tuesday evening."
+      }
+    });
+    render(<App />);
+
+    await screen.findByRole("complementary", { name: /inspector|overview|context/i });
+
+    // Open SearchPalette without opening any entity inspector first
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const searchInput = await screen.findByRole("searchbox", { name: /search/i });
+    const dialog = searchInput.closest("dialog")!;
+
+    fireEvent.change(searchInput, { target: { value: "green bin" } });
+    await waitFor(() => {
+      expect(within(dialog).getByText("General Refuse Collection")).toBeInTheDocument();
+    });
+
+    fireEvent.change(searchInput, { target: { value: "stopcock" } });
+    await waitFor(() => {
+      expect(within(dialog).getByText("14 Oakwood Close (Home)")).toBeInTheDocument();
+    });
+
+    for (const call of server.calls) {
+      expect(call.url.startsWith("./api/")).toBe(true);
+    }
+  });
+
+  it("prompts via window.confirm before discarding dirty edits when navigating away", async () => {
+    setupMockServer();
+    const confirmMock = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirmMock);
+
+    render(<App />);
+    await screen.findByText("14 Oakwood Close (Home)");
+
+    fireEvent.click(screen.getByRole("button", { name: "14 Oakwood Close (Home)" }));
+    const panel = screen.getByRole("complementary", { name: /inspector|overview|context/i });
+    await waitFor(() => {
+      expect(within(panel).getByText(/Behind washer/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(within(panel).getByRole("button", { name: /^Edit$/i }));
+    const residentsInput = within(panel).getByLabelText("Residents") as HTMLInputElement;
+    fireEvent.change(residentsInput, { target: { value: "Unsaved Edited Resident" } });
+
+    // Cancel navigation to another pin
+    fireEvent.click(screen.getByRole("button", { name: "2 Oakwood Close" }));
+    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(within(panel).getByLabelText("Residents")).toHaveValue("Unsaved Edited Resident");
+
+    // Cancel navigation via + Add
+    fireEvent.click(screen.getByRole("button", { name: /\+ Add/i }));
+    expect(confirmMock).toHaveBeenCalledTimes(2);
+    expect(within(panel).getByLabelText("Residents")).toHaveValue("Unsaved Edited Resident");
+
+    // Confirm navigation proceeds
+    confirmMock.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "2 Oakwood Close" }));
+    expect(confirmMock).toHaveBeenCalledTimes(3);
+    await waitFor(() => {
+      expect(within(panel).getByRole("heading", { name: "2 Oakwood Close" })).toBeInTheDocument();
+    });
+  });
+
+  it("computes pixel-space rotated center accurately for interior entities on a non-square canvas", () => {
+    const bootstrap = makeDemoBootstrap();
+    bootstrap.layers = bootstrap.layers.map((layer) => {
+      if (layer.id === "street") {
+        return { ...layer, dimensions: { width: 1000, height: 500, scalePxPerMeter: 14.5 } };
+      }
+      if (layer.id === "floor-upper") {
+        return {
+          ...layer,
+          anchor: { x: 0.5, y: 0.5, width: 0.2, height: 0.2, rotationDeg: 90 }
+        };
+      }
+      return layer;
+    });
+
+    const entity = {
+      ...bootstrap.entities.rooms[0],
+      layerId: "floor-upper",
+      position: { x: 1.0, y: 0.5 }
+    };
+
+    const nextViewport = getViewportForEntity(entity, bootstrap, {
+      scale: 1,
+      centerX: 0.5,
+      centerY: 0.5
+    });
+
+    expect(nextViewport.scale).toBe(bootstrap.manifest.zoomTransitions.peelFullScale);
+    expect(nextViewport.centerX).toBeCloseTo(0.5, 5);
+    expect(nextViewport.centerY).toBeCloseTo(0.7, 5);
+  });
+
+  it("renders arbitrary custom collections in Street Overview and auto-collapses sheet on mobile viewports", async () => {
+    const bootstrap = makeDemoBootstrap();
+    bootstrap.manifest.collections.push({
+      id: "vehicles",
+      label: "Vehicles & Bikes",
+      icon: "car",
+      layerScope: "street",
+      file: "entities/vehicles.json",
+      fieldSchema: [{ key: "reg", label: "Registration", type: "text" }]
+    });
+    bootstrap.entities.vehicles = [
+      {
+        id: "veh-cargo-bike",
+        collection: "vehicles",
+        title: "Cargo E-Bike",
+        shortLabel: "Bike",
+        layerId: "street",
+        position: { x: 0.53, y: 0.72 },
+        category: "bicycle",
+        tags: ["ev"],
+        fields: { reg: "BIKE-14" },
+        updatedAt: "2026-12-19T12:00:00Z"
+      }
+    ];
+
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("899px"),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn()
+      }))
+    );
+
+    setupMockServer({ bootstrap });
+    render(<App />);
+
+    const panel = await screen.findByRole("complementary", { name: /inspector|overview|context/i });
+    expect(panel).toHaveAttribute("data-collapsed", "true");
+
+    // Expand bottom sheet on mobile and verify custom collection renders
+    fireEvent.click(within(panel).getByRole("button", { name: /Expand inspector panel/i }));
+    expect(panel).toHaveAttribute("data-collapsed", "false");
+    expect(within(panel).getByRole("tab", { name: "Vehicles & Bikes" })).toBeInTheDocument();
+    expect(within(panel).getByText("Cargo E-Bike")).toBeInTheDocument();
+    expect(within(panel).getByText(/Registration: BIKE-14/)).toBeInTheDocument();
   });
 });
