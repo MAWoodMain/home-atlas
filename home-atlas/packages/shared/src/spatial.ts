@@ -6,7 +6,7 @@ import type {
   ZoomTransitions
 } from "./types.js";
 
-const DEFAULT_ANCHOR_PROXIMITY_MARGIN = 1.35;
+const DEFAULT_ANCHOR_PROXIMITY_MARGIN = 1.45;
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -60,10 +60,17 @@ function isViewportCenteredNearAnchor(
     return false;
   }
 
-  if (customProximityRadius !== undefined && customProximityRadius > 0) {
-    const dx = viewport.centerX - homeAnchor.x;
-    const dy = viewport.centerY - homeAnchor.y;
-    return Math.hypot(dx, dy) <= customProximityRadius;
+  if (
+    customProximityRadius !== undefined &&
+    Number.isFinite(customProximityRadius) &&
+    customProximityRadius > 0
+  ) {
+    const dxPx = (viewport.centerX - homeAnchor.x) * canvasSize.width;
+    const dyPx = (viewport.centerY - homeAnchor.y) * canvasSize.height;
+    return (
+      Math.hypot(dxPx, dyPx) <=
+      customProximityRadius * Math.min(canvasSize.width, canvasSize.height)
+    );
   }
 
   const dxPx = (viewport.centerX - homeAnchor.x) * canvasSize.width;

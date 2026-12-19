@@ -1,6 +1,10 @@
 export interface ZoomTransitions {
   peelStartScale: number;
   peelFullScale: number;
+  /**
+   * Optional isotropic proximity radius around the home anchor center,
+   * expressed as a fraction of `Math.min(canvasSize.width, canvasSize.height)` (0..1].
+   */
   homeProximityRadius?: number;
 }
 

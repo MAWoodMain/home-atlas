@@ -129,6 +129,161 @@ describe("@home-atlas/shared spatial & roof-peel math", () => {
       expect(neighbourNorth.peelProgress).toBe(0);
       expect(neighbourNorth.isInteriorContext).toBe(false);
     });
+
+    it("respects anchor rotation for elongated footprints and includes all 4 anchor corners", () => {
+      const squareCanvas = { width: 800, height: 800 };
+      const point = { centerX: 0.5 + 0.08, centerY: 0.5 + 0.08, scale: 5.0 };
+
+      const rotatedPos: LayerAnchor = {
+        x: 0.5,
+        y: 0.5,
+        width: 0.2,
+        height: 0.06,
+        rotationDeg: 45
+      };
+      const inside = computeRoofPeelState(point, squareCanvas, rotatedPos, TRANSITIONS);
+      expect(inside.isHomeFocused).toBe(true);
+      expect(inside.peelProgress).toBe(1);
+
+      const rotatedNeg: LayerAnchor = { ...rotatedPos, rotationDeg: -45 };
+      const outside = computeRoofPeelState(point, squareCanvas, rotatedNeg, TRANSITIONS);
+      expect(outside.isHomeFocused).toBe(false);
+      expect(outside.peelProgress).toBe(0);
+      expect(outside.isInteriorContext).toBe(false);
+
+      // All 4 corners of an axis-aligned rectangle remain inside with 1.45 proximity margin
+      const axisAligned: LayerAnchor = {
+        x: 0.5,
+        y: 0.5,
+        width: 0.2,
+        height: 0.1,
+        rotationDeg: 0
+      };
+      for (const [cx, cy] of [
+        [0.4, 0.45],
+        [0.6, 0.45],
+        [0.4, 0.55],
+        [0.6, 0.55]
+      ]) {
+        const corner = computeRoofPeelState(
+          { scale: 5.0, centerX: cx, centerY: cy },
+          CANVAS_SIZE,
+          axisAligned,
+          TRANSITIONS
+        );
+        expect(corner.isHomeFocused).toBe(true);
+      }
+    });
+
+    it("evaluates transitions.homeProximityRadius isotropically in pixel space on non-square canvases", () => {
+      const wideCanvas = { width: 1600, height: 800 };
+      const anchor: LayerAnchor = {
+        x: 0.5,
+        y: 0.5,
+        width: 0.14,
+        height: 0.14,
+        rotationDeg: 0
+      };
+      const customTransitions: ZoomTransitions = {
+        ...TRANSITIONS,
+        homeProximityRadius: 0.1 // 0.1 * min(1600, 800) = 80px
+      };
+
+      // Y offset: 0.09 * 800 = 72px <= 80px -> inside
+      expect(
+        computeRoofPeelState(
+          { scale: 5.0, centerX: 0.5, centerY: 0.59 },
+          wideCanvas,
+          anchor,
+          customTransitions
+        ).isHomeFocused
+      ).toBe(true);
+
+      // Y offset: 0.11 * 800 = 88px > 80px -> outside
+      expect(
+        computeRoofPeelState(
+          { scale: 5.0, centerX: 0.5, centerY: 0.61 },
+          wideCanvas,
+          anchor,
+          customTransitions
+        ).isHomeFocused
+      ).toBe(false);
+
+      // X offset: 0.045 * 1600 = 72px <= 80px -> inside
+      expect(
+        computeRoofPeelState(
+          { scale: 5.0, centerX: 0.545, centerY: 0.5 },
+          wideCanvas,
+          anchor,
+          customTransitions
+        ).isHomeFocused
+      ).toBe(true);
+
+      // X offset: 0.06 * 1600 = 96px > 80px -> outside (even though 0.06 < 0.1 in normalized X)
+      expect(
+        computeRoofPeelState(
+          { scale: 5.0, centerX: 0.56, centerY: 0.5 },
+          wideCanvas,
+          anchor,
+          customTransitions
+        ).isHomeFocused
+      ).toBe(false);
+    });
+
+    it("handles peelFullScale <= peelStartScale, non-finite scale, and zero canvasSize safely", () => {
+      const stepTransitions: ZoomTransitions = {
+        peelStartScale: 3.0,
+        peelFullScale: 3.0
+      };
+      expect(
+        computeRoofPeelState(
+          { scale: 2.99, centerX: HOME_ANCHOR.x, centerY: HOME_ANCHOR.y },
+          CANVAS_SIZE,
+          HOME_ANCHOR,
+          stepTransitions
+        ).peelProgress
+      ).toBe(0);
+      expect(
+        computeRoofPeelState(
+          { scale: 3.0, centerX: HOME_ANCHOR.x, centerY: HOME_ANCHOR.y },
+          CANVAS_SIZE,
+          HOME_ANCHOR,
+          stepTransitions
+        ).peelProgress
+      ).toBe(1);
+
+      for (const badScale of [Number.NaN, Number.POSITIVE_INFINITY]) {
+        const res = computeRoofPeelState(
+          { scale: badScale, centerX: HOME_ANCHOR.x, centerY: HOME_ANCHOR.y },
+          CANVAS_SIZE,
+          HOME_ANCHOR,
+          TRANSITIONS
+        );
+        expect(res.peelProgress).toBe(0);
+        expect(res.roofOpacity).toBe(1);
+        expect(res.interiorOpacity).toBe(0);
+        expect(res.isInteriorContext).toBe(false);
+      }
+
+      for (const badSize of [
+        { width: 0, height: 600 },
+        { width: 800, height: 0 }
+      ]) {
+        const res = computeRoofPeelState(
+          { scale: 5.0, centerX: HOME_ANCHOR.x, centerY: HOME_ANCHOR.y },
+          badSize,
+          HOME_ANCHOR,
+          TRANSITIONS
+        );
+        expect(res).toEqual({
+          peelProgress: 0,
+          roofOpacity: 1,
+          interiorOpacity: 0,
+          isInteriorContext: false,
+          isHomeFocused: false
+        });
+      }
+    });
   });
 
   describe("coordinate conversions and clamping", () => {
@@ -140,6 +295,17 @@ describe("@home-atlas/shared spatial & roof-peel math", () => {
       const roundTrip = pixelToNormalized(px, CANVAS_SIZE);
       expect(roundTrip.x).toBeCloseTo(norm.x, 8);
       expect(roundTrip.y).toBeCloseTo(norm.y, 8);
+    });
+
+    it("returns { x: 0, y: 0 } from pixelToNormalized when size has zero or negative dimensions", () => {
+      expect(pixelToNormalized({ x: 100, y: 100 }, { width: 0, height: 600 })).toEqual({
+        x: 0,
+        y: 0
+      });
+      expect(pixelToNormalized({ x: 100, y: 100 }, { width: 800, height: -50 })).toEqual({
+        x: 0,
+        y: 0
+      });
     });
 
     it("clamps normalized coordinates to [0, 1]", () => {
