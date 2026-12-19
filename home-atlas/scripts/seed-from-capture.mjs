@@ -500,10 +500,6 @@ export function seedFromCapture(options) {
         title: "General Refuse Collection",
         shortLabel: "Refuse Bin",
         layerId: "street",
-        position: clampNormalized({
-          x: homeAnchor.x - 0.02,
-          y: homeAnchor.y - 0.04
-        }),
         category: "bins",
         tags: ["bins", "refuse"],
         fields: {
@@ -520,10 +516,6 @@ export function seedFromCapture(options) {
         title: "Recycling Collection",
         shortLabel: "Recycling",
         layerId: "street",
-        position: clampNormalized({
-          x: homeAnchor.x + 0.02,
-          y: homeAnchor.y - 0.04
-        }),
         category: "bins",
         tags: ["bins", "recycling"],
         fields: {
@@ -559,13 +551,13 @@ export function seedFromCapture(options) {
       {
         id: "local-services",
         collection: "local",
-        title: "Local Services & Contacts",
-        shortLabel: "Local Services",
+        title: "Local Info",
+        shortLabel: "Local Info",
         layerId: "street",
         category: "services",
         tags: ["local", "starter"],
         fields: {
-          address: "Update with local GP, school, or tradesperson details",
+          address: "TBC",
           phone: "TBC",
           hours: "TBC"
         },
