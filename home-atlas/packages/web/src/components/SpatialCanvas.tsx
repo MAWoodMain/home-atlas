@@ -250,6 +250,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
     }, [containerSize.width, containerSize.height, baseWidth, baseHeight]);
 
     const effectiveScale = fitScale * viewport.scale;
+    const pinInvScale = effectiveScale > 0 ? 1 / effectiveScale : 1;
     const translateX = containerSize.width / 2 - viewport.centerX * baseWidth * effectiveScale;
     const translateY = containerSize.height / 2 - viewport.centerY * baseHeight * effectiveScale;
 
@@ -633,14 +634,19 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
             aria-label={entity.title}
             title={entity.title}
             data-entity-id={entity.id}
+            data-collection={entity.collection}
+            data-interior={isInterior ? "true" : "false"}
             data-selected={isSelected ? "true" : "false"}
             data-home={isHome ? "true" : "false"}
             data-edit-mode={editMode ? "true" : "false"}
-            style={{
-              left: `${pos.x * 100}%`,
-              top: `${pos.y * 100}%`,
-              transform: `translate(-50%, -50%) rotate(${counterRotateDeg}deg)`
-            }}
+            style={
+              {
+                left: `${pos.x * 100}%`,
+                top: `${pos.y * 100}%`,
+                "--pin-rot": `${counterRotateDeg}deg`,
+                "--pin-inv-scale": String(pinInvScale)
+              } as React.CSSProperties
+            }
             onPointerDown={(e) => startPinDrag(e, entity, isInterior, anchor)}
             onClick={() => handlePinClick(entity)}
           >

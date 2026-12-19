@@ -231,7 +231,12 @@ describe("SpatialCanvas & FloorSwitcher", () => {
 
     const floorImg = screen.getByTestId("interior-floor-image") as HTMLImageElement;
     expect(floorImg.getAttribute("src")).toBe("./api/assets/floor-upper.svg");
-    expect(screen.getByRole("button", { name: /Master Bedroom/i })).toBeInTheDocument();
+    const masterPin = screen.getByRole("button", { name: /Master Bedroom/i });
+    expect(masterPin).toBeInTheDocument();
+    expect(masterPin).toHaveAttribute("data-interior", "true");
+    expect(masterPin).toHaveAttribute("data-collection", "rooms");
+    expect(Number(masterPin.style.getPropertyValue("--pin-inv-scale"))).toBeCloseTo(1 / 3.6, 5);
+    expect(masterPin.style.getPropertyValue("--pin-rot")).toBe("-15deg");
 
     const switcher = screen.getByRole("toolbar", { name: /floor/i });
     expect(switcher).toBeInTheDocument();
@@ -633,6 +638,9 @@ describe("SpatialCanvas & FloorSwitcher", () => {
 
     render(<ImperativeHarness />);
     expect(screen.getByTestId("imperative-vp").textContent).toBe("1,0.5,0.5,roof");
+    const homePin = screen.getByRole("button", { name: /14 Oakwood Close/i });
+    expect(homePin).toHaveAttribute("data-interior", "false");
+    expect(Number(homePin.style.getPropertyValue("--pin-inv-scale"))).toBeCloseTo(1, 5);
 
     act(() => {
       canvasRef.current?.zoomToHome();
@@ -640,6 +648,11 @@ describe("SpatialCanvas & FloorSwitcher", () => {
     expect(screen.getByTestId("imperative-vp").textContent).toBe("4.2,0.525,0.74,auto");
     const floorOverlay = screen.getByTestId("interior-floor-overlay");
     expect(Number(floorOverlay.style.opacity)).toBe(1);
+    const masterPinZoomed = screen.getByRole("button", { name: /Master Bedroom/i });
+    expect(Number(masterPinZoomed.style.getPropertyValue("--pin-inv-scale"))).toBeCloseTo(
+      1 / 4.2,
+      5
+    );
 
     act(() => {
       canvasRef.current?.zoomToStreet();

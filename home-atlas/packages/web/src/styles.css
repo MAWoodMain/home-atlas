@@ -217,6 +217,10 @@ body,
     min-block-size: 40px;
     padding: 6px 14px;
   }
+
+  .atlas-kbd {
+    display: none;
+  }
 }
 
 @media (hover: hover) {
@@ -294,7 +298,6 @@ body,
   top: 0;
   left: 0;
   transform-origin: 0 0;
-  will-change: transform;
 }
 
 .spatial-layer-img {
@@ -333,6 +336,7 @@ body,
   border-radius: 4px;
   box-shadow: 0 0 0 1px var(--ha-border);
   background: var(--ha-surface-solid);
+  image-rendering: auto;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -342,8 +346,10 @@ body,
 }
 
 .entity-pin {
+  --pin-hover-scale: 1;
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) rotate(var(--pin-rot, 0deg))
+    scale(calc(var(--pin-inv-scale, 1) * var(--pin-hover-scale, 1)));
   appearance: none;
   border: 1.5px solid var(--ha-surface-solid);
   background: var(--ha-surface-solid);
@@ -364,16 +370,66 @@ body,
   z-index: 4;
 }
 
+.entity-pin[data-interior="true"] {
+  font-size: 0.72rem;
+  padding: 0.16rem 0.48rem;
+  min-inline-size: 22px;
+  min-block-size: 22px;
+  min-height: 22px;
+  gap: 5px;
+  border-width: 1px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+}
+
+.entity-pin[data-collection="rooms"] {
+  border-color: color-mix(in oklab, var(--ha-accent) 42%, var(--ha-border));
+}
+
+.entity-pin[data-collection="rooms"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--ha-accent);
+}
+
+.entity-pin[data-collection="utilities"] {
+  border-color: color-mix(in oklab, var(--ha-warn) 58%, var(--ha-border));
+  background: color-mix(in oklab, var(--ha-warn) 10%, var(--ha-surface-solid));
+}
+
+.entity-pin[data-collection="utilities"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  background: var(--ha-warn);
+}
+
+@media (hover: hover) {
+  .entity-pin:hover {
+    --pin-hover-scale: 1.06;
+    z-index: 5;
+  }
+}
+
 .entity-pin[data-home="true"] {
   background: var(--ha-pin-home);
   color: light-dark(#ffffff, #1a0d05);
 }
 
 .entity-pin[data-selected="true"] {
+  --pin-hover-scale: 1.08;
   background: var(--ha-accent);
   color: var(--ha-accent-contrast);
   border-color: var(--ha-accent-contrast);
   z-index: 6;
+}
+
+.entity-pin[data-selected="true"]::before {
+  background: currentColor;
 }
 
 .entity-pin[data-edit-mode="true"] {
@@ -461,6 +517,14 @@ body,
 }
 
 @media (max-width: 899px) {
+  .atlas-toolbar {
+    border-radius: 16px;
+  }
+
+  .atlas-kbd {
+    display: none;
+  }
+
   .atlas-workspace {
     display: block;
   }

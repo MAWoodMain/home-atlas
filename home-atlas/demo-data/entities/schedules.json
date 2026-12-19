@@ -7,7 +7,7 @@
       "title": "General Refuse Collection",
       "shortLabel": "Black Bin",
       "layerId": "street",
-      "position": { "x": 0.495, "y": 0.63 },
+      "position": { "x": 0.47, "y": 0.64 },
       "category": "bins",
       "tags": ["bins", "refuse", "fortnightly"],
       "fields": {
@@ -30,7 +30,7 @@
       "title": "Mixed Recycling Collection",
       "shortLabel": "Blue Bin",
       "layerId": "street",
-      "position": { "x": 0.545, "y": 0.63 },
+      "position": { "x": 0.58, "y": 0.64 },
       "category": "bins",
       "tags": ["bins", "recycling", "fortnightly"],
       "fields": {
