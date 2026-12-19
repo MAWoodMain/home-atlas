@@ -10,7 +10,8 @@ import {
   SafePathError,
   ValidationError
 } from "./store.js";
-import { DataPackWatcher } from "./watcher.js";
+import { DataPackWatcher, type DataPackChangeListener } from "./watcher.js";
+import type { DataPackImportMode } from "./dataPackArchive.js";
 
 export interface CreateAppOptions {
   dataDir: string;
@@ -73,6 +74,17 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
   const haClient = options.haClient ?? new HomeAssistantClient();
   const watcher = options.enableWatcher === false ? null : new DataPackWatcher(options.dataDir);
   const sseCleanups = new Set<() => void>();
+  const directSseListeners = new Set<DataPackChangeListener>();
+
+  const notifySseListeners = (changedPath: string) => {
+    const event = {
+      at: new Date().toISOString(),
+      path: changedPath
+    };
+    for (const listener of directSseListeners) {
+      listener(event);
+    }
+  };
 
   const app = express();
   app.disable("x-powered-by");
@@ -105,6 +117,65 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
     res.sendFile(safeRelPath, { root, dotfiles: "deny" }, (err) => {
       if (err) next(err);
     });
+  });
+
+  app.put(
+    "/api/assets/*splat",
+    express.raw({ type: () => true, limit: "25mb" }),
+    async (req, res) => {
+      const rawSplat = (req.params as { splat?: string | string[] }).splat;
+      const filename = Array.isArray(rawSplat) ? rawSplat.join("/") : (rawSplat ?? "");
+      const bodyBuffer = Buffer.isBuffer(req.body)
+        ? req.body
+        : typeof req.body === "string"
+          ? Buffer.from(req.body, "utf8")
+          : Buffer.alloc(0);
+
+      const saved = await store.writeAsset(filename, bodyBuffer);
+      notifySseListeners(saved.asset);
+      res.status(200).json({ ok: true, asset: saved.asset, bytes: saved.bytes });
+    }
+  );
+
+  app.post(
+    "/api/datapack/import",
+    express.raw({ type: () => true, limit: "50mb" }),
+    async (req, res) => {
+      const rawMode = req.query.mode;
+      let mode: DataPackImportMode = "merge";
+      if (rawMode !== undefined) {
+        if (rawMode !== "merge" && rawMode !== "replace") {
+          throw new ValidationError('Invalid import mode: expected "merge" or "replace"');
+        }
+        mode = rawMode;
+      }
+
+      const rawHeaderFilename = req.headers["x-filename"];
+      const filename =
+        typeof rawHeaderFilename === "string" && rawHeaderFilename.trim().length > 0
+          ? rawHeaderFilename.trim()
+          : "datapack";
+
+      const bodyBuffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const result = await store.importDataPack(bodyBuffer, filename, mode, {
+        haConnected: haClient.isConfigured()
+      });
+
+      notifySseListeners(result.filesImported[0] ?? "manifest.json");
+      res.status(200).json({
+        ok: true,
+        mode: result.mode,
+        filesImported: result.filesImported,
+        bootstrap: result.bootstrap
+      });
+    }
+  );
+
+  app.get("/api/datapack/export", async (_req, res) => {
+    const archiveBuffer = await store.exportDataPack();
+    res.setHeader("Content-Type", "application/gzip");
+    res.setHeader("Content-Disposition", 'attachment; filename="home-atlas-data.tar.gz"');
+    res.status(200).send(archiveBuffer);
   });
 
   app.post("/api/entities/:collection", async (req, res) => {
@@ -194,13 +265,14 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
 
     res.write(": connected\n\n");
 
-    const unsubscribe = watcher
-      ? watcher.subscribe((event) => {
-          if (!res.writableEnded) {
-            res.write(`event: change\ndata: ${JSON.stringify(event)}\n\n`);
-          }
-        })
-      : () => {};
+    const sendChange: DataPackChangeListener = (event) => {
+      if (!res.writableEnded) {
+        res.write(`event: change\ndata: ${JSON.stringify(event)}\n\n`);
+      }
+    };
+
+    directSseListeners.add(sendChange);
+    const unsubscribeWatcher = watcher ? watcher.subscribe(sendChange) : () => {};
 
     const keepaliveTimer = setInterval(() => {
       if (!res.writableEnded) {
@@ -210,7 +282,8 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
 
     const cleanup = () => {
       clearInterval(keepaliveTimer);
-      unsubscribe();
+      directSseListeners.delete(sendChange);
+      unsubscribeWatcher();
       sseCleanups.delete(cleanup);
       if (!res.writableEnded) {
         res.end();
@@ -296,6 +369,7 @@ export async function createApp(options: CreateAppOptions): Promise<AppInstance>
     for (const cleanup of Array.from(sseCleanups)) {
       cleanup();
     }
+    directSseListeners.clear();
     watcher?.close();
   };
 

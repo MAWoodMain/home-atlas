@@ -5,12 +5,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   assetUrl,
   deleteEntity,
+  exportDataPackUrl,
   fetchBootstrap,
   fetchHaStates,
   fetchNote,
+  importDataPack,
   saveNote,
   subscribeEvents,
   updateLayerAnchor,
+  uploadAsset,
   upsertEntity
 } from "../api.js";
 import type { Entity, LayerAnchor } from "@home-atlas/shared";
@@ -29,9 +32,13 @@ describe("@home-atlas/web api client (Ingress safety)", () => {
 
   it("builds strictly relative ./api/assets/... URLs from layer asset paths", () => {
     expect(assetUrl("assets/street-satellite.svg")).toBe("./api/assets/street-satellite.svg");
+    expect(assetUrl("assets/street-satellite.svg", 3)).toBe(
+      "./api/assets/street-satellite.svg?v=3"
+    );
     expect(assetUrl("/assets/street-map.png")).toBe("./api/assets/street-map.png");
     expect(assetUrl("floor-upper.svg")).toBe("./api/assets/floor-upper.svg");
     expect(assetUrl("nested/sub/img.png")).toBe("./api/assets/nested/sub/img.png");
+    expect(exportDataPackUrl()).toBe("./api/datapack/export");
 
     for (const input of [
       "assets/street-satellite.svg",
@@ -85,6 +92,15 @@ describe("@home-atlas/web api client (Ingress safety)", () => {
     await fetchNote("notes/house-14.md");
     await saveNote("house-14.md", "# Updated note");
     await fetchHaStates(["sensor.demo_home_power", "sensor.demo_master_temp"]);
+    const samplePackFile = new File(["archive-bytes"], "pack.tar.gz", {
+      type: "application/gzip"
+    });
+    const sampleAssetFile = new File(["<svg/>"], "floor-upper.svg", {
+      type: "image/svg+xml"
+    });
+    await importDataPack(samplePackFile, "merge");
+    await importDataPack(samplePackFile, "replace");
+    await uploadAsset("floor-upper.svg", sampleAssetFile);
 
     expect(calledUrls).toEqual([
       "./api/bootstrap",
@@ -94,7 +110,10 @@ describe("@home-atlas/web api client (Ingress safety)", () => {
       "./api/layers/floor-upper",
       "./api/notes/house-14.md",
       "./api/notes/house-14.md",
-      "./api/ha/states?ids=sensor.demo_home_power%2Csensor.demo_master_temp"
+      "./api/ha/states?ids=sensor.demo_home_power%2Csensor.demo_master_temp",
+      "./api/datapack/import?mode=merge",
+      "./api/datapack/import?mode=replace",
+      "./api/assets/floor-upper.svg"
     ]);
 
     for (const url of calledUrls) {

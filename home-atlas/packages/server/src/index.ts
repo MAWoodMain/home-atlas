@@ -2,6 +2,12 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HOME_ATLAS_VERSION } from "@home-atlas/shared";
 import { createApp, type AppInstance, type CreateAppOptions } from "./app.js";
+import {
+  type DataPackImportMode,
+  type StagedDataPack,
+  type StagedValidationResult,
+  validateStagedDataPack
+} from "./dataPackArchive.js";
 import { HomeAssistantClient } from "./haClient.js";
 import { DataPackStore, NotFoundError, SafePathError, ValidationError } from "./store.js";
 import { DataPackWatcher } from "./watcher.js";
@@ -13,9 +19,13 @@ export {
   HomeAssistantClient,
   NotFoundError,
   SafePathError,
+  validateStagedDataPack,
   ValidationError,
   type AppInstance,
-  type CreateAppOptions
+  type CreateAppOptions,
+  type DataPackImportMode,
+  type StagedDataPack,
+  type StagedValidationResult
 };
 
 export function getServerVersion(): string {

@@ -11,6 +11,7 @@ import {
 } from "@home-atlas/shared";
 import { fetchHaStates, fetchNote } from "./api.js";
 import { ContextPanel } from "./components/ContextPanel.js";
+import { DataPackDialog } from "./components/DataPackDialog.js";
 import { FloorSwitcher, type FloorOverride } from "./components/FloorSwitcher.js";
 import { SearchPalette } from "./components/SearchPalette.js";
 import {
@@ -127,6 +128,7 @@ export function App() {
   const [isCreatingEntity, setIsCreatingEntity] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [dataDialogOpen, setDataDialogOpen] = useState(false);
   const [viewport, setViewport] = useState<ViewportState>(() => getStreetViewport());
   const viewportRef = useRef<ViewportState>(viewport);
   viewportRef.current = viewport;
@@ -567,6 +569,17 @@ export function App() {
             </button>
           </div>
 
+          <span className="atlas-toolbar-sep" role="separator" aria-orientation="vertical" />
+
+          <button
+            type="button"
+            className="atlas-btn"
+            onClick={() => setDataDialogOpen(true)}
+            aria-label="Data Pack"
+          >
+            Data
+          </button>
+
           {bootstrap.capabilities.writable && (
             <>
               <span className="atlas-toolbar-sep" role="separator" aria-orientation="vertical" />
@@ -614,6 +627,7 @@ export function App() {
             floorOverride={floorOverride}
             onFloorOverrideChange={setFloorOverride}
             anchorOverride={activeFloorAnchorOverride}
+            dataVersion={dataVersion}
           />
 
           <FloorSwitcher
@@ -686,6 +700,15 @@ export function App() {
         bootstrap={bootstrap}
         notePreviews={notePreviews}
         onSelectResult={handleSelectAndPanEntity}
+      />
+
+      <DataPackDialog
+        isOpen={dataDialogOpen}
+        onClose={() => setDataDialogOpen(false)}
+        writable={bootstrap.capabilities.writable}
+        onDataUpdated={async () => {
+          await handleReloadUpdates();
+        }}
       />
     </main>
   );

@@ -1301,6 +1301,163 @@ body,
   flex-shrink: 0;
 }
 
+/* Data Pack Dialog */
+.datapack-dialog {
+  border: 1px solid var(--ha-border);
+  border-radius: 16px;
+  padding: 0;
+  width: min(600px, 94vw);
+  max-height: 85dvh;
+  background: var(--ha-surface-solid);
+  color: var(--ha-text);
+  box-shadow: var(--ha-shadow);
+  margin: auto;
+}
+
+.datapack-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.datapack-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.datapack-dialog::backdrop {
+  background: rgba(10, 15, 24, 0.52);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.datapack-surface {
+  display: flex;
+  flex-direction: column;
+  max-height: 85dvh;
+}
+
+.datapack-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--ha-border);
+}
+
+.datapack-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.datapack-body {
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.datapack-section {
+  border: 1px solid var(--ha-border);
+  border-radius: var(--ha-radius);
+  background: var(--ha-surface-subtle);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.datapack-section-title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.datapack-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.datapack-mode-group {
+  border: 1px solid var(--ha-border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.datapack-mode-group legend {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ha-muted);
+  padding: 0 4px;
+}
+
+.datapack-radio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.datapack-dropzone {
+  border: 1.5px dashed var(--ha-border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--ha-surface-solid);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.datapack-dropzone[data-drag-over="true"] {
+  border-color: var(--ha-accent);
+  background: color-mix(in oklab, var(--ha-accent) 8%, var(--ha-surface-solid));
+}
+
+.datapack-file-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.83rem;
+  color: var(--ha-muted);
+}
+
+.datapack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.datapack-download-link {
+  text-decoration: none;
+}
+
+.datapack-error-box {
+  border: 1px solid color-mix(in oklab, var(--ha-danger) 40%, transparent);
+  background: color-mix(in oklab, var(--ha-danger) 8%, transparent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.datapack-error-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.78rem;
+  color: var(--ha-danger);
+}
+
 /* Utilities & States */
 .atlas-muted-text {
   margin: 0;
@@ -1353,7 +1510,8 @@ body,
   .context-panel,
   .overview-card,
   .ha-badge,
-  .search-palette-dialog {
+  .search-palette-dialog,
+  .datapack-dialog {
     background: Canvas;
     color: CanvasText;
     border: 1px solid ButtonText;

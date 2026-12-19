@@ -338,7 +338,8 @@ function setupMockServer(options: MockServerOptions = {}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input.toString();
     const method = init?.method ?? "GET";
-    const parsedBody = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const parsedBody =
+      typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
     calls.push({ url, method, body: parsedBody });
 
     if (url.endsWith("/api/bootstrap") && method === "GET") {
@@ -449,6 +450,44 @@ function setupMockServer(options: MockServerOptions = {}) {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
+    }
+
+    if (url.includes("/api/datapack/import") && method === "POST") {
+      const modeParam = url.includes("mode=replace") ? "replace" : "merge";
+      currentBootstrap = {
+        ...currentBootstrap,
+        manifest: {
+          ...currentBootstrap.manifest,
+          title: "14 Oakwood Close — Imported"
+        }
+      };
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          mode: modeParam,
+          filesImported: ["manifest.json", "assets/floor-upper.svg"],
+          bootstrap: currentBootstrap
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        }
+      );
+    }
+
+    if (url.includes("/api/assets/") && method === "PUT") {
+      const filename = decodeURIComponent(url.split("/api/assets/")[1]);
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          asset: `assets/${filename}`,
+          bytes: 42
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        }
+      );
     }
 
     return new Response(JSON.stringify({ error: `Unhandled mock ${method} ${url}` }), {
@@ -1164,5 +1203,84 @@ describe("Home Atlas App", () => {
       fireEvent.wheel(canvas, { deltaY: 250, deltaMode: 0, clientX: 400, clientY: 300 });
     }
     expect(overlay).toHaveAttribute("data-floor-override", "false");
+  });
+
+  it("opens Data Pack dialog, imports a pack in merge mode, uploads a single asset with cache-busting, and exposes export link", async () => {
+    const { calls } = setupMockServer();
+    render(<App />);
+
+    await screen.findByRole("complementary", { name: /inspector|overview|context/i });
+
+    const baseImgBefore = screen.getByTestId("base-layer-image");
+    expect(baseImgBefore.getAttribute("src")).toBe("./api/assets/street-satellite.svg?v=1");
+
+    const dataButton = screen.getByRole("button", { name: /Data Pack/i });
+    fireEvent.click(dataButton);
+
+    const dialog = screen.getByRole("dialog", { name: /Data Pack & Assets/i });
+    expect(dialog).toBeInTheDocument();
+
+    // Export link points to relative ./api/datapack/export
+    const exportLink = within(dialog).getByRole("link", {
+      name: /Download Data Pack/i
+    }) as HTMLAnchorElement;
+    expect(exportLink.getAttribute("href")).toBe("./api/datapack/export");
+
+    // Upload a Data Pack archive in default merge mode
+    const packInput = within(dialog).getByLabelText(/Choose archive/i) as HTMLInputElement;
+    const archiveFile = new File(["mock-tgz"], "update.tar.gz", { type: "application/gzip" });
+    fireEvent.change(packInput, { target: { files: [archiveFile] } });
+
+    const uploadPackBtn = within(dialog).getByRole("button", { name: /Upload & Apply/i });
+    fireEvent.click(uploadPackBtn);
+
+    await waitFor(() => {
+      expect(within(dialog).getByText(/Imported 2 files \(merge mode\)\./i)).toBeInTheDocument();
+    });
+
+    const importCall = calls.find((c) => c.url.includes("/api/datapack/import"));
+    expect(importCall).toMatchObject({
+      url: "./api/datapack/import?mode=merge",
+      method: "POST"
+    });
+
+    // Reloaded bootstrap updated title and bumped dataVersion on asset URLs
+    await waitFor(() => {
+      expect(screen.getByText("14 Oakwood Close — Imported")).toBeInTheDocument();
+      expect(screen.getByTestId("base-layer-image").getAttribute("src")).toBe(
+        "./api/assets/street-satellite.svg?v=2"
+      );
+    });
+
+    // Quick single asset upload auto-fills filename and bumps dataVersion again
+    const assetInput = within(dialog).getByLabelText(/Image file/i) as HTMLInputElement;
+    const svgFile = new File(["<svg/>"], "floor-upper.svg", { type: "image/svg+xml" });
+    fireEvent.change(assetInput, { target: { files: [svgFile] } });
+
+    const targetFilenameInput = within(dialog).getByLabelText(
+      /Target filename inside assets\//i
+    ) as HTMLInputElement;
+    expect(targetFilenameInput.value).toBe("floor-upper.svg");
+
+    const uploadAssetBtn = within(dialog).getByRole("button", { name: /Upload Asset/i });
+    fireEvent.click(uploadAssetBtn);
+
+    await waitFor(() => {
+      expect(
+        within(dialog).getByText(/Uploaded assets\/floor-upper\.svg \(42 bytes\)\./i)
+      ).toBeInTheDocument();
+    });
+
+    const assetCall = calls.find((c) => c.url.includes("/api/assets/") && c.method === "PUT");
+    expect(assetCall).toMatchObject({
+      url: "./api/assets/floor-upper.svg",
+      method: "PUT"
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("base-layer-image").getAttribute("src")).toBe(
+        "./api/assets/street-satellite.svg?v=3"
+      );
+    });
   });
 });

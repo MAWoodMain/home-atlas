@@ -22,6 +22,56 @@ export interface DeleteEntityResponse {
   collection: string;
 }
 
+export type DataPackImportMode = "merge" | "replace";
+
+export interface ImportDataPackResponse {
+  ok: boolean;
+  mode: DataPackImportMode;
+  filesImported: string[];
+  bootstrap: BootstrapPayload;
+}
+
+export interface UploadAssetResponse {
+  ok: boolean;
+  asset: string;
+  bytes: number;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly details?: string[];
+
+  constructor(message: string, status: number, details?: string[]) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
+async function parseErrorResponse(response: Response): Promise<ApiError> {
+  let message = `Request failed (${response.status})`;
+  let details: string[] | undefined;
+  try {
+    const payload = (await response.json()) as {
+      error?: string;
+      message?: string;
+      details?: unknown;
+    };
+    if (typeof payload.error === "string" && payload.error.length > 0) {
+      message = payload.error;
+    } else if (typeof payload.message === "string" && payload.message.length > 0) {
+      message = payload.message;
+    }
+    if (Array.isArray(payload.details)) {
+      details = payload.details.filter((item): item is string => typeof item === "string");
+    }
+  } catch {
+    // Fall back to HTTP status message when response body is not JSON.
+  }
+  return new ApiError(message, response.status, details);
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
@@ -33,18 +83,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-    try {
-      const payload = (await response.json()) as { error?: string; message?: string };
-      if (typeof payload.error === "string" && payload.error.length > 0) {
-        message = payload.error;
-      } else if (typeof payload.message === "string" && payload.message.length > 0) {
-        message = payload.message;
-      }
-    } catch {
-      // Fall back to HTTP status message when response body is not JSON.
-    }
-    throw new Error(message);
+    throw await parseErrorResponse(response);
   }
 
   return (await response.json()) as T;
@@ -58,7 +97,7 @@ function normalizeNoteName(name: string): string {
   return cleaned;
 }
 
-export function assetUrl(relPath: string): string {
+export function assetUrl(relPath: string, version?: number): string {
   let cleaned = relPath.trim().replace(/^\/+/, "");
   if (cleaned.startsWith("assets/")) {
     cleaned = cleaned.slice("assets/".length);
@@ -68,7 +107,51 @@ export function assetUrl(relPath: string): string {
     .filter((segment) => segment.length > 0)
     .map((segment) => encodeURIComponent(segment))
     .join("/");
-  return `./api/assets/${encoded}`;
+  const base = `./api/assets/${encoded}`;
+  return version !== undefined && Number.isFinite(version) ? `${base}?v=${version}` : base;
+}
+
+export function exportDataPackUrl(): string {
+  return "./api/datapack/export";
+}
+
+export async function importDataPack(
+  file: File,
+  mode: DataPackImportMode = "merge"
+): Promise<ImportDataPackResponse> {
+  const response = await fetch(`./api/datapack/import?mode=${encodeURIComponent(mode)}`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": file.type || "application/octet-stream",
+      "x-filename": file.name
+    },
+    body: file
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as ImportDataPackResponse;
+}
+
+export async function uploadAsset(filename: string, file: File): Promise<UploadAssetResponse> {
+  const trimmed = filename.trim();
+  const response = await fetch(`./api/assets/${encodeURIComponent(trimmed)}`, {
+    method: "PUT",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": file.type || "application/octet-stream"
+    },
+    body: file
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as UploadAssetResponse;
 }
 
 export function fetchBootstrap(): Promise<BootstrapPayload> {

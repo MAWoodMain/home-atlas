@@ -81,6 +81,7 @@ export interface SpatialCanvasProps {
   floorOverride: FloorOverride;
   onFloorOverrideChange?: (next: FloorOverride) => void;
   anchorOverride?: LayerAnchor;
+  dataVersion?: number;
 }
 
 export interface SpatialCanvasHandle {
@@ -195,7 +196,8 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
       peelState,
       floorOverride,
       onFloorOverrideChange,
-      anchorOverride
+      anchorOverride,
+      dataVersion
     },
     ref
   ) {
@@ -869,7 +871,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
             <img
               className="spatial-layer-img"
               data-testid="base-layer-image"
-              src={assetUrl(baseAsset)}
+              src={assetUrl(baseAsset, dataVersion)}
               alt={baseLayer.label}
               draggable={false}
             />
@@ -901,7 +903,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
                   className="spatial-layer-img interior-floor-img"
                   data-testid="interior-floor-image"
                   data-floor-id={activeFloor.id}
-                  src={assetUrl(activeFloor.asset)}
+                  src={assetUrl(activeFloor.asset, dataVersion)}
                   alt={activeFloor.label}
                   draggable={false}
                 />

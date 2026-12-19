@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -13,41 +12,19 @@ import {
   validateLayer,
   validateManifest
 } from "@home-atlas/shared";
+import {
+  assertSafeAssetFilename,
+  commitStagedDataPack,
+  type DataPackImportMode,
+  exportDataPackTarGz,
+  extractAndValidateArchive,
+  writeBufferAtomic
+} from "./dataPackArchive.js";
+import { NotFoundError, SafePathError, ValidationError } from "./errors.js";
+
+export { NotFoundError, SafePathError, ValidationError };
 
 const SAFE_NOTE_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]*\.md$/;
-
-export class SafePathError extends Error {
-  readonly code = "SAFE_PATH_ERROR";
-  readonly statusCode: 400 | 403;
-
-  constructor(message: string, statusCode: 400 | 403 = 403) {
-    super(message);
-    this.name = "SafePathError";
-    this.statusCode = statusCode;
-  }
-}
-
-export class ValidationError extends Error {
-  readonly code = "VALIDATION_ERROR";
-  readonly statusCode = 400;
-  readonly errors: string[];
-
-  constructor(message: string, errors: string[] = [message]) {
-    super(message);
-    this.name = "ValidationError";
-    this.errors = errors;
-  }
-}
-
-export class NotFoundError extends Error {
-  readonly code = "NOT_FOUND";
-  readonly statusCode = 404;
-
-  constructor(message: string) {
-    super(message);
-    this.name = "NotFoundError";
-  }
-}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -88,15 +65,7 @@ function resolveContainedPath(
 }
 
 async function writeFileAtomic(filePath: string, content: string): Promise<void> {
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
-  try {
-    await fs.writeFile(tmpPath, content, "utf8");
-    await fs.rename(tmpPath, filePath);
-  } catch (err) {
-    await fs.rm(tmpPath, { force: true }).catch(() => {});
-    throw err;
-  }
+  await writeBufferAtomic(filePath, Buffer.from(content, "utf8"));
 }
 
 export class DataPackStore {
@@ -516,6 +485,95 @@ export class DataPackStore {
     await this.withWriteLock(async () => {
       const notePath = await this.resolveNotePathVerified(name, { allowMissing: true });
       await writeFileAtomic(notePath, content);
+    });
+  }
+
+  private async resolveWritableAssetPath(filename: string): Promise<string> {
+    assertSafeAssetFilename(filename);
+    const assetsRoot = path.resolve(this.dataDir, "assets");
+    const candidate = resolveContainedPath(assetsRoot, filename, 400);
+
+    let realDataDir: string;
+    try {
+      realDataDir = await fs.realpath(this.dataDir);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        return candidate;
+      }
+      throw err;
+    }
+
+    let realAssetsRoot: string;
+    try {
+      realAssetsRoot = await fs.realpath(assetsRoot);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        const lstat = await fs.lstat(assetsRoot).catch(() => null);
+        if (lstat?.isSymbolicLink()) {
+          throw new SafePathError("Resolved assets directory symlink escapes data directory", 403);
+        }
+        return path.join(realDataDir, "assets", filename);
+      }
+      throw err;
+    }
+
+    if (!isStrictlyContained(realDataDir, realAssetsRoot)) {
+      throw new SafePathError("Resolved assets directory escapes data directory", 403);
+    }
+
+    const assetInRealRoot = path.join(realAssetsRoot, filename);
+    const targetLstat = await fs.lstat(assetInRealRoot).catch(() => null);
+    if (targetLstat?.isSymbolicLink()) {
+      const realTarget = await fs.realpath(assetInRealRoot).catch(() => null);
+      if (!realTarget || !isStrictlyContained(realAssetsRoot, realTarget)) {
+        throw new SafePathError("Resolved asset symlink escapes assets directory", 403);
+      }
+      return realTarget;
+    }
+
+    return assetInRealRoot;
+  }
+
+  async writeAsset(
+    filename: string,
+    buffer: Buffer
+  ): Promise<{ asset: string; bytes: number }> {
+    assertSafeAssetFilename(filename);
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+      throw new ValidationError("Asset payload must not be empty");
+    }
+
+    return this.withWriteLock(async () => {
+      const assetPath = await this.resolveWritableAssetPath(filename);
+      await writeBufferAtomic(assetPath, buffer);
+      return {
+        asset: `assets/${filename}`,
+        bytes: buffer.length
+      };
+    });
+  }
+
+  async importDataPack(
+    buffer: Buffer,
+    filename: string,
+    mode: DataPackImportMode = "merge",
+    options?: { haConnected?: boolean }
+  ): Promise<{ mode: DataPackImportMode; filesImported: string[]; bootstrap: BootstrapPayload }> {
+    return this.withWriteLock(async () => {
+      const staged = await extractAndValidateArchive(buffer, filename, this.dataDir, mode);
+      await commitStagedDataPack(staged.stagingDir, this.dataDir, mode, staged.importedFiles);
+      const bootstrap = await this.bootstrap({ haConnected: options?.haConnected ?? false });
+      return {
+        mode,
+        filesImported: staged.importedFiles,
+        bootstrap
+      };
+    });
+  }
+
+  async exportDataPack(): Promise<Buffer> {
+    return this.withWriteLock(async () => {
+      return exportDataPackTarGz(this.dataDir);
     });
   }
 }
