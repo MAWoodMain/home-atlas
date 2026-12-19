@@ -26,6 +26,7 @@ describe("Home Assistant Supervisor add-on configuration", () => {
     expect(cfg.slug).toBe("home_atlas");
     expect(cfg.image).toBe("ghcr.io/mawoodmain/home-atlas-{arch}");
     expect(cfg.arch).toEqual(["aarch64", "armv7", "amd64"]);
+    expect(cfg.init).toBe(true);
     expect(cfg.ingress).toBe(true);
     expect(cfg.ingress_port).toBe(8099);
     expect(cfg.homeassistant_api).toBe(true);
