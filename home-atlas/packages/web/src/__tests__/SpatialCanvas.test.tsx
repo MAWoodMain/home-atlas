@@ -727,4 +727,114 @@ describe("SpatialCanvas & FloorSwitcher", () => {
     expect(maxZoomedScale).toBeGreaterThan(12);
     expect(maxZoomedScale).toBeCloseTo(17, 4);
   });
+
+  it("passes { programmatic: true } during rAF animateToViewport frames and cancels rAF on external viewport updates", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+    );
+
+    let nowMs = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => nowMs);
+
+    let nextRafId = 1;
+    const rafCallbacks = new Map<number, FrameRequestCallback>();
+    const rafSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb: FrameRequestCallback) => {
+        const id = nextRafId++;
+        rafCallbacks.set(id, cb);
+        return id;
+      });
+    const cancelRafSpy = vi
+      .spyOn(window, "cancelAnimationFrame")
+      .mockImplementation((id: number) => {
+        rafCallbacks.delete(id);
+      });
+
+    const bootstrap = makeTestBootstrap();
+    const canvasRef = React.createRef<SpatialCanvasHandle>();
+    const onViewportChangeSpy = vi.fn();
+    let setExternalViewport!: React.Dispatch<React.SetStateAction<ViewportState>>;
+
+    function RafHarness() {
+      const [viewport, setViewport] = useState<ViewportState>({
+        scale: 1,
+        centerX: 0.5,
+        centerY: 0.5
+      });
+      setExternalViewport = setViewport;
+      const peelState = computeRoofPeelState(
+        viewport,
+        bootstrap.layers[0].dimensions,
+        bootstrap.layers[1].anchor!,
+        bootstrap.manifest.zoomTransitions
+      );
+
+      return (
+        <SpatialCanvas
+          ref={canvasRef}
+          bootstrap={bootstrap}
+          activeVariantId="satellite"
+          activeFloorId="floor-ground"
+          selectedEntityId={null}
+          onSelectEntity={vi.fn()}
+          editMode={false}
+          viewport={viewport}
+          onViewportChange={(next, meta) => {
+            onViewportChangeSpy(next, meta);
+            setViewport(next);
+          }}
+          peelState={peelState}
+          floorOverride="floor-ground"
+        />
+      );
+    }
+
+    render(<RafHarness />);
+
+    const target: ViewportState = { scale: 4.8, centerX: 0.525, centerY: 0.74 };
+    act(() => {
+      canvasRef.current?.animateToViewport(target, 400);
+    });
+
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+    expect(rafCallbacks.size).toBe(1);
+
+    // Frame 1 (mid-flight, t = 50 / 400 = 0.125): must pass { programmatic: true }
+    const [[firstId, firstCb]] = Array.from(rafCallbacks.entries());
+    rafCallbacks.delete(firstId);
+    nowMs = 1050;
+    act(() => {
+      firstCb(nowMs);
+    });
+
+    expect(onViewportChangeSpy).toHaveBeenCalledTimes(1);
+    const [frame1Vp, frame1Meta] = onViewportChangeSpy.mock.calls[0] as [
+      ViewportState,
+      { programmatic?: boolean } | undefined
+    ];
+    expect(frame1Vp.scale).toBeGreaterThan(1);
+    expect(frame1Vp.scale).toBeLessThan(target.scale);
+    expect(frame1Meta).toEqual({ programmatic: true });
+    expect(rafCallbacks.size).toBe(1);
+    expect(cancelRafSpy).not.toHaveBeenCalled();
+
+    // External viewport prop update that differs from last emitted frame cancels in-flight rAF
+    act(() => {
+      setExternalViewport({ scale: 2.2, centerX: 0.3, centerY: 0.4 });
+    });
+    expect(cancelRafSpy).toHaveBeenCalledTimes(1);
+    expect(rafCallbacks.size).toBe(0);
+
+    // Manual wheel gesture omits programmatic: true
+    onViewportChangeSpy.mockClear();
+    const canvas = screen.getByTestId("spatial-canvas");
+    fireEvent.wheel(canvas, { deltaY: 120, deltaMode: 0, clientX: 400, clientY: 300 });
+    expect(onViewportChangeSpy).toHaveBeenCalledTimes(1);
+    const [, wheelMeta] = onViewportChangeSpy.mock.calls[0] as [
+      ViewportState,
+      { programmatic?: boolean } | undefined
+    ];
+    expect(wheelMeta?.programmatic).toBeFalsy();
+  });
 });

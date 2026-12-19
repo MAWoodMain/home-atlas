@@ -1069,4 +1069,100 @@ describe("Home Atlas App", () => {
     expect(within(panel).getByText("Cargo E-Bike")).toBeInTheDocument();
     expect(within(panel).getByText(/Registration: BIKE-14/)).toBeInTheDocument();
   });
+
+  it("preserves floorOverride across mid-flight animateToViewport rAF frames when gliding from street view to a Ground Floor room", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+    );
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn()
+      }))
+    );
+
+    let nowMs = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => nowMs);
+
+    let nextRafId = 1;
+    const rafCallbacks = new Map<number, FrameRequestCallback>();
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafCallbacks.set(id, cb);
+      return id;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id: number) => {
+      rafCallbacks.delete(id);
+    });
+
+    const flushPendingRaf = (timestampMs: number) => {
+      nowMs = timestampMs;
+      const pending = Array.from(rafCallbacks.entries());
+      rafCallbacks.clear();
+      for (const [, cb] of pending) {
+        cb(timestampMs);
+      }
+    };
+
+    setupMockServer();
+    render(<App />);
+
+    await screen.findByRole("complementary", { name: /inspector|overview|context/i });
+
+    // Open SearchPalette from Street View (scale = 1) and pick a Ground Floor room
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const searchInput = await screen.findByRole("searchbox", { name: /search/i });
+    fireEvent.change(searchInput, { target: { value: "Kitchen" } });
+    rafCallbacks.clear();
+    fireEvent.click(
+      within(searchInput.closest("dialog")!).getByRole("button", { name: /Kitchen \/ Diner/i })
+    );
+
+    await waitFor(() => {
+      expect(rafCallbacks.size).toBeGreaterThanOrEqual(1);
+    });
+
+    // Mid-flight frame 1 (t = 20ms / 420ms): scale is still low (< peelStartScale, not home-focused yet)
+    act(() => {
+      flushPendingRaf(1020);
+    });
+
+    const overlay = screen.getByTestId("interior-floor-overlay");
+    expect(overlay).toHaveAttribute("data-floor-override", "true");
+    expect(screen.getByTestId("interior-floor-image")).toHaveAttribute(
+      "data-floor-id",
+      "floor-ground"
+    );
+
+    // Final frame (t = 500ms >= 420ms): lands on Kitchen in Ground Floor with floorOverride intact
+    act(() => {
+      flushPendingRaf(1500);
+    });
+
+    expect(overlay).toHaveAttribute("data-floor-override", "true");
+    expect(overlay).toHaveAttribute("data-peeled", "true");
+    expect(Number(overlay.style.opacity)).toBe(1);
+    expect(screen.getByTestId("interior-floor-image")).toHaveAttribute(
+      "data-floor-id",
+      "floor-ground"
+    );
+    expect(screen.getByRole("button", { name: "Ground Floor" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    // Manual wheel zoom-out away from the house resets floorOverride back to "auto"
+    const canvas = screen.getByTestId("spatial-canvas");
+    for (let i = 0; i < 8; i += 1) {
+      fireEvent.wheel(canvas, { deltaY: 250, deltaMode: 0, clientX: 400, clientY: 300 });
+    }
+    expect(overlay).toHaveAttribute("data-floor-override", "false");
+  });
 });

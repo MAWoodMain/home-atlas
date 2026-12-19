@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState
@@ -49,13 +50,20 @@ export function getDynamicZoomMetrics(
         0.46 / Math.max(0.01, homeAnchor.height)
       )
     : peelFullScale + 0.6;
-  const maxScale = Math.max(10, Math.min(20, Math.ceil(fitHomeScale * 1.9)));
+  const maxScale = Math.max(
+    12,
+    Math.min(20, Math.ceil(Math.max(fitHomeScale * 1.9, peelFullScale + 0.6)))
+  );
   const targetHomeScale = Math.min(
     maxScale,
     Math.max(peelFullScale + 0.6, fitHomeScale)
   );
 
   return { homeAnchor, fitHomeScale, maxScale, targetHomeScale };
+}
+
+export interface ViewportChangeMeta {
+  programmatic?: boolean;
 }
 
 export interface SpatialCanvasProps {
@@ -68,7 +76,7 @@ export interface SpatialCanvasProps {
   editMode: boolean;
   onMoveEntityPin?: (entity: Entity, newPos: EntityPosition) => void;
   viewport: ViewportState;
-  onViewportChange: (next: ViewportState) => void;
+  onViewportChange: (next: ViewportState, meta?: ViewportChangeMeta) => void;
   peelState: RoofPeelResult;
   floorOverride: FloorOverride;
   onFloorOverrideChange?: (next: FloorOverride) => void;
@@ -94,6 +102,10 @@ interface PinDragState {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function viewportsEqual(a: ViewportState, b: ViewportState): boolean {
+  return a.scale === b.scale && a.centerX === b.centerX && a.centerY === b.centerY;
 }
 
 function computeDraggedPinPosition(
@@ -227,17 +239,34 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
 
     const viewportRef = useRef<ViewportState>(viewport);
     const prevViewportPropRef = useRef<ViewportState>(viewport);
-    if (
-      prevViewportPropRef.current.scale !== viewport.scale ||
-      prevViewportPropRef.current.centerX !== viewport.centerX ||
-      prevViewportPropRef.current.centerY !== viewport.centerY
-    ) {
+    const lastEmittedViewportRef = useRef<ViewportState | null>(null);
+    const externalViewportUpdateRef = useRef(false);
+    if (!viewportsEqual(prevViewportPropRef.current, viewport)) {
       prevViewportPropRef.current = viewport;
       viewportRef.current = viewport;
+      if (
+        !lastEmittedViewportRef.current ||
+        !viewportsEqual(lastEmittedViewportRef.current, viewport)
+      ) {
+        externalViewportUpdateRef.current = true;
+      }
     }
 
     const onViewportChangeRef = useRef(onViewportChange);
     onViewportChangeRef.current = onViewportChange;
+
+    const emitViewport = useCallback(
+      (nextViewport: ViewportState, meta?: ViewportChangeMeta) => {
+        viewportRef.current = nextViewport;
+        lastEmittedViewportRef.current = nextViewport;
+        if (meta) {
+          onViewportChangeRef.current(nextViewport, meta);
+        } else {
+          onViewportChangeRef.current(nextViewport);
+        }
+      },
+      []
+    );
 
     const onMoveEntityPinRef = useRef(onMoveEntityPin);
     onMoveEntityPinRef.current = onMoveEntityPin;
@@ -260,6 +289,13 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
     cancelAnimationRef.current = cancelAnimation;
 
     useEffect(() => cancelAnimation, [cancelAnimation]);
+
+    useLayoutEffect(() => {
+      if (externalViewportUpdateRef.current) {
+        externalViewportUpdateRef.current = false;
+        cancelAnimation();
+      }
+    }, [viewport.scale, viewport.centerX, viewport.centerY, cancelAnimation]);
 
     useEffect(() => {
       const nextId = activeFloor?.id ?? null;
@@ -285,22 +321,18 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
           typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent ?? "");
 
         if (
+          !Number.isFinite(durationMs) ||
           durationMs <= 0 ||
           prefersReducedMotion ||
           isJsdom ||
           typeof requestAnimationFrame !== "function"
         ) {
-          viewportRef.current = target;
-          onViewportChangeRef.current(target);
+          emitViewport(target, { programmatic: true });
           return;
         }
 
         const start = { ...viewportRef.current };
-        if (
-          start.scale === target.scale &&
-          start.centerX === target.centerX &&
-          start.centerY === target.centerY
-        ) {
+        if (viewportsEqual(start, target)) {
           return;
         }
 
@@ -327,8 +359,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
                   centerY: start.centerY + (target.centerY - start.centerY) * eased
                 };
 
-          viewportRef.current = nextViewport;
-          onViewportChangeRef.current(nextViewport);
+          emitViewport(nextViewport, { programmatic: true });
 
           if (t < 1) {
             animFrameRef.current = requestAnimationFrame(step);
@@ -339,7 +370,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
 
         animFrameRef.current = requestAnimationFrame(step);
       },
-      [cancelAnimation]
+      [cancelAnimation, emitViewport]
     );
 
     useImperativeHandle(
@@ -484,15 +515,14 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
           centerX: nextCenterX,
           centerY: nextCenterY
         };
-        viewportRef.current = nextViewport;
-        onViewportChangeRef.current(nextViewport);
+        emitViewport(nextViewport);
       };
 
       el.addEventListener("wheel", handleWheel, { passive: false });
       return () => {
         el.removeEventListener("wheel", handleWheel);
       };
-    }, []);
+    }, [emitViewport]);
 
     // Canvas pointer pan & 2-finger pinch zoom
     const handleCanvasPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -541,8 +571,7 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
           centerX: clamp(curViewport.centerX - dx / (bw * curEffective), 0, 1),
           centerY: clamp(curViewport.centerY - dy / (bh * curEffective), 0, 1)
         };
-        viewportRef.current = nextViewport;
-        onViewportChangeRef.current(nextViewport);
+        emitViewport(nextViewport);
         return;
       }
 
@@ -581,10 +610,9 @@ export const SpatialCanvas = forwardRef<SpatialCanvasHandle, SpatialCanvasProps>
           centerX: clamp(worldX - (pxNext - containerWidth / 2) / (bw * nextEffective), 0, 1),
           centerY: clamp(worldY - (pyNext - containerHeight / 2) / (bh * nextEffective), 0, 1)
         };
-        viewportRef.current = nextViewport;
-        onViewportChangeRef.current(nextViewport);
+        emitViewport(nextViewport);
       }
-    }, []);
+    }, [emitViewport]);
 
     const handleCanvasPointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
       activePointersRef.current.delete(e.pointerId);

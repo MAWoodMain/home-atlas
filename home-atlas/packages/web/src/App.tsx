@@ -42,7 +42,7 @@ export function getViewportForEntity(
   currentViewport: ViewportState
 ): ViewportState {
   const targetLayer = bootstrap.layers.find((l) => l.id === entity.layerId);
-  const { peelStartScale, peelFullScale } = bootstrap.manifest.zoomTransitions;
+  const { peelStartScale } = bootstrap.manifest.zoomTransitions;
 
   if (targetLayer?.levelGroup === "interior" && targetLayer.anchor) {
     const anchor = targetLayer.anchor;
@@ -289,9 +289,9 @@ export function App() {
     haConnectedOverride !== null ? haConnectedOverride : haCapabilitiesConnected;
 
   const handleViewportChange = useCallback(
-    (next: ViewportState) => {
+    (next: ViewportState, meta?: { programmatic?: boolean }) => {
       setViewport(next);
-      if (bootstrap && baseLayer) {
+      if (!meta?.programmatic && bootstrap && baseLayer) {
         const nextPeel = computeRoofPeelState(
           next,
           baseLayer.dimensions,
