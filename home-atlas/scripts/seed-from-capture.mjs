@@ -44,14 +44,17 @@ ${zoneRects}
 
 function parseAnchor(rawAnchor) {
   const anchor = typeof rawAnchor === "string" ? JSON.parse(rawAnchor) : rawAnchor;
-  if (!anchor || typeof anchor !== "object") {
+  if (!anchor || typeof anchor !== "object" || Array.isArray(anchor)) {
     throw new Error("homeAnchor must be a JSON object");
   }
   const required = ["x", "y", "width", "height", "rotationDeg"];
   for (const key of required) {
-    if (typeof anchor[key] !== "number" || Number.isNaN(anchor[key])) {
-      throw new Error(`homeAnchor.${key} must be a valid number`);
+    if (typeof anchor[key] !== "number" || !Number.isFinite(anchor[key])) {
+      throw new Error(`homeAnchor.${key} must be a finite number`);
     }
+  }
+  if (anchor.width <= 0 || anchor.width > 1 || anchor.height <= 0 || anchor.height > 1) {
+    throw new Error("homeAnchor.width and homeAnchor.height must be in (0, 1]");
   }
   const clampedPos = clampNormalized({ x: anchor.x, y: anchor.y });
   return {
@@ -64,10 +67,12 @@ function parseAnchor(rawAnchor) {
 }
 
 function buildHouseTitle(house, isHome) {
+  const label = String(house.label ?? house.id);
+  const street = typeof house.street === "string" ? house.street : "";
   const base =
-    house.street && !house.label.toLowerCase().includes(house.street.toLowerCase())
-      ? `${house.label} ${house.street}`
-      : house.label;
+    street && !label.toLowerCase().includes(street.toLowerCase())
+      ? `${label} ${street}`
+      : label;
   return isHome ? `${base} (Home)` : base;
 }
 
@@ -114,10 +119,12 @@ export function seedFromCapture(options) {
     capture.base_image_size_px.length !== 2 ||
     typeof capture.base_image_size_px[0] !== "number" ||
     typeof capture.base_image_size_px[1] !== "number" ||
+    !Number.isFinite(capture.base_image_size_px[0]) ||
+    !Number.isFinite(capture.base_image_size_px[1]) ||
     capture.base_image_size_px[0] <= 0 ||
     capture.base_image_size_px[1] <= 0
   ) {
-    throw new Error("capture.base_image_size_px must be [width, height] with positive numbers");
+    throw new Error("capture.base_image_size_px must be [width, height] with finite positive numbers");
   }
 
   if (!Array.isArray(capture.houses) || capture.houses.length === 0) {
@@ -320,6 +327,15 @@ export function seedFromCapture(options) {
 
   const houseEntities = capture.houses.map((house) => {
     const isHome = house.id === homeId;
+    if (
+      typeof house.x_norm !== "number" ||
+      !Number.isFinite(house.x_norm) ||
+      typeof house.y_norm !== "number" ||
+      !Number.isFinite(house.y_norm)
+    ) {
+      throw new Error(`House "${house.id}" must have finite x_norm and y_norm coordinates`);
+    }
+    const labelStr = String(house.label ?? house.id);
     const tags = Array.from(
       new Set(
         [
@@ -332,7 +348,7 @@ export function seedFromCapture(options) {
     );
 
     const fields = {
-      houseNumber: String(house.label),
+      houseNumber: labelStr,
       ...(house.street ? { street: String(house.street) } : {}),
       ...(house.postcode ? { postcode: String(house.postcode) } : {}),
       residents: "",
@@ -345,7 +361,7 @@ export function seedFromCapture(options) {
       id: String(house.id),
       collection: "houses",
       title: buildHouseTitle(house, isHome),
-      shortLabel: isHome ? `${house.label} (Home)` : String(house.label),
+      shortLabel: isHome ? `${labelStr} (Home)` : labelStr,
       ...(isHome ? { isHome: true } : {}),
       layerId: "street",
       position: clampNormalized({ x: house.x_norm, y: house.y_norm }),
@@ -560,7 +576,7 @@ export function seedFromCapture(options) {
 
   writeText(
     path.join(resolvedOut, "notes", "home.md"),
-    `# Household Notes (${escapeXml(homeHouse.label)})\n\n- **Spare Keys:** Update with trusted neighbour details.\n- **Water Stopcock:** Record exact shutoff location and turn direction.\n- **Consumer Unit:** Record fuse box location and key circuit labels.\n- **Boiler & Gas Meter:** Record isolation valve location and service history.\n`
+    `# Household Notes (${String(homeHouse.label ?? homeHouse.id)})\n\n- **Spare Keys:** Update with trusted neighbour details.\n- **Water Stopcock:** Record exact shutoff location and turn direction.\n- **Consumer Unit:** Record fuse box location and key circuit labels.\n- **Boiler & Gas Meter:** Record isolation valve location and service history.\n`
   );
 
   writeText(

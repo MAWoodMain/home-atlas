@@ -14,10 +14,29 @@ const DEMO_ASSET_ALLOWLIST = new Set([
   "floor-upper.svg",
   "floor-ground.svg"
 ]);
-const BINARY_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
-const UK_POSTCODE_REGEX = /(?<!#)\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/gi;
+const BINARY_IMAGE_EXTS = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".webp",
+  ".gif",
+  ".bmp",
+  ".tif",
+  ".tiff",
+  ".avif",
+  ".heic",
+  ".heif",
+  ".ico"
+]);
+const UK_POSTCODE_REGEX =
+  /(?<![A-Za-z0-9])[A-Z]{1,2}\d[A-Z\d]?[\s_-]?\d[A-Z]{2}(?![A-Za-z0-9])/gi;
+const KEYED_LAT_LON_REGEX =
+  /(?:["']?\b(?:lat|latitude)\b["']?\s*[:=]\s*["']?(-?\d{1,2}\.\d{2,})["']?[^;{}]{0,120}?["']?\b(?:lon|lng|longitude)\b["']?\s*[:=]\s*["']?(-?\d{1,3}\.\d{2,})["']?|["']?\b(?:lon|lng|longitude)\b["']?\s*[:=]\s*["']?(-?\d{1,3}\.\d{2,})["']?[^;{}]{0,120}?["']?\b(?:lat|latitude)\b["']?\s*[:=]\s*["']?(-?\d{1,2}\.\d{2,})["']?)/gi;
 const LAT_LON_REGEX =
-  /(?<![\w.])-?(?:[1-8]?\d)\.\d{4,}\s*,\s*-?(?:1[0-7]\d|[1-9]?\d)\.\d{4,}\b/g;
+  /(?<![\d.-])(-?\d{1,2}\.\d{3,})["']?(?:[ \t]*,\s*|[ \t]+)["']?(-?\d{1,3}\.\d{3,})(?![\d.])/g;
+const HA_DOMAIN_REGEX =
+  /(?<![A-Za-z0-9-])(?:[a-z0-9-]+\.)+(?:ui\.nabu\.casa|duckdns\.org)(?![A-Za-z0-9-])/gi;
+const SVG_BASE64_IMAGE_REGEX = /data:image\/[^;\s"'<>]+;base64,/i;
 
 const GENERIC_STOPWORDS = new Set([
   "home",
@@ -131,8 +150,80 @@ function isBinaryBuffer(buf) {
   return false;
 }
 
+function decodeTextBuffer(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+    const evenLen = (buf.length - 2) & ~1;
+    return buf.subarray(2, 2 + evenLen).toString("utf16le");
+  }
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    const evenLen = (buf.length - 2) & ~1;
+    const swapped = Buffer.from(buf.subarray(2, 2 + evenLen));
+    swapped.swap16();
+    return swapped.toString("utf16le");
+  }
+  if (isBinaryBuffer(buf)) {
+    return null;
+  }
+  return buf.toString("utf8");
+}
+
 function normalizePostcode(raw) {
-  return raw.toUpperCase().replace(/\s+/g, " ").trim();
+  return raw.toUpperCase().replace(/[\s_-]+/g, " ").trim();
+}
+
+function compactPostcode(raw) {
+  return raw.toUpperCase().replace(/[\s_-]+/g, "").trim();
+}
+
+function isCssHexColorMatch(text, matchIndex, matchStr) {
+  return (
+    matchIndex > 0 &&
+    text[matchIndex - 1] === "#" &&
+    /^[0-9a-f]{6}$/i.test(matchStr)
+  );
+}
+
+function findUkPostcodes(text) {
+  const matches = [];
+  for (const m of text.matchAll(UK_POSTCODE_REGEX)) {
+    const matchStr = m[0];
+    const index = m.index ?? 0;
+    if (isCssHexColorMatch(text, index, matchStr)) continue;
+    matches.push(matchStr);
+  }
+  return matches;
+}
+
+function findLatLonMatches(text) {
+  const matches = [];
+  for (const m of text.matchAll(KEYED_LAT_LON_REGEX)) {
+    const latStr = m[1] !== undefined ? m[1] : m[4];
+    const lonStr = m[1] !== undefined ? m[2] : m[3];
+    const lat = Number(latStr);
+    const lon = Number(lonStr);
+    if (
+      Number.isFinite(lat) &&
+      Number.isFinite(lon) &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lon) <= 180
+    ) {
+      matches.push(m[0]);
+    }
+  }
+  for (const m of text.matchAll(LAT_LON_REGEX)) {
+    const lat = Number(m[1]);
+    const lon = Number(m[2]);
+    if (
+      Number.isFinite(lat) &&
+      Number.isFinite(lon) &&
+      Math.abs(lat) > 1 &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lon) <= 180
+    ) {
+      matches.push(m[0]);
+    }
+  }
+  return matches;
 }
 
 function addCandidateTerm(terms, raw) {
@@ -143,6 +234,14 @@ function addCandidateTerm(terms, raw) {
   if (GENERIC_STOPWORDS.has(lower)) return;
   if (/^\d+(?:[.-]\d+)*$/.test(lower)) return;
   terms.add(lower);
+}
+
+function addPostcodeTerms(terms, raw) {
+  if (typeof raw !== "string") return;
+  if (compactPostcode(raw) === "XX000XX") return;
+  addCandidateTerm(terms, raw);
+  addCandidateTerm(terms, normalizePostcode(raw));
+  addCandidateTerm(terms, raw.replace(/[\s_-]+/g, ""));
 }
 
 function extractPrivateData(privateDataDir) {
@@ -156,24 +255,29 @@ function extractPrivateData(privateDataDir) {
 
   const manifestPath = path.join(resolvedPrivate, "manifest.json");
   if (fs.existsSync(manifestPath)) {
+    let manifest;
     try {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-      if (typeof manifest.title === "string") {
-        for (const part of manifest.title.split(/[—–,-]/)) {
-          addCandidateTerm(terms, part);
-        }
+      manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    } catch (err) {
+      throw new Error(
+        `Failed to parse private manifest.json: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+    if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+      throw new Error("Private manifest.json must be a JSON object");
+    }
+    if (typeof manifest.title === "string") {
+      for (const part of manifest.title.split(/[—–,-]/)) {
+        addCandidateTerm(terms, part);
       }
-      if (typeof manifest.subtitle === "string") {
-        for (const part of manifest.subtitle.split(/[—–,]/)) {
-          addCandidateTerm(terms, part);
-        }
-        const postcodes = manifest.subtitle.match(UK_POSTCODE_REGEX) ?? [];
-        for (const pc of postcodes) {
-          addCandidateTerm(terms, normalizePostcode(pc));
-        }
+    }
+    if (typeof manifest.subtitle === "string") {
+      for (const part of manifest.subtitle.split(/[—–,]/)) {
+        addCandidateTerm(terms, part);
       }
-    } catch {
-      // Ignore malformed manifest in private extraction; other files still checked
+      for (const pc of findUkPostcodes(manifest.subtitle)) {
+        addPostcodeTerms(terms, pc);
+      }
     }
   }
 
@@ -181,61 +285,68 @@ function extractPrivateData(privateDataDir) {
   if (fs.existsSync(entitiesDir) && fs.statSync(entitiesDir).isDirectory()) {
     for (const entry of fs.readdirSync(entitiesDir, { withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+      let parsed;
       try {
-        const parsed = JSON.parse(
-          fs.readFileSync(path.join(entitiesDir, entry.name), "utf8")
+        parsed = JSON.parse(fs.readFileSync(path.join(entitiesDir, entry.name), "utf8"));
+      } catch (err) {
+        throw new Error(
+          `Failed to parse private entities file ${entry.name}: ${
+            err instanceof Error ? err.message : String(err)
+          }`
         );
-        const entities = Array.isArray(parsed.entities) ? parsed.entities : [];
-        for (const entity of entities) {
-          if (
-            typeof entity.title === "string" &&
-            (entity.collection === "houses" || entity.collection === "local")
-          ) {
-            const strippedTitle = entity.title.replace(/\s*\(Home\)\s*$/i, "").trim();
-            addCandidateTerm(terms, strippedTitle);
-            const streetMatch = /^\d+[a-zA-Z]?\s+(.+)$/.exec(strippedTitle);
-            if (streetMatch) {
-              addCandidateTerm(terms, streetMatch[1]);
-            }
+      }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error(`Private entities file ${entry.name} must be a JSON object`);
+      }
+      const entities = Array.isArray(parsed.entities) ? parsed.entities : [];
+      for (const entity of entities) {
+        if (!entity || typeof entity !== "object") continue;
+        if (
+          typeof entity.title === "string" &&
+          (entity.collection === "houses" || entity.collection === "local")
+        ) {
+          const strippedTitle = entity.title.replace(/\s*\(Home\)\s*$/i, "").trim();
+          addCandidateTerm(terms, strippedTitle);
+          const streetMatch = /^\d+[a-zA-Z]?\s+(.+)$/.exec(strippedTitle);
+          if (streetMatch) {
+            addCandidateTerm(terms, streetMatch[1]);
           }
+        }
 
-          const fields = entity.fields && typeof entity.fields === "object" ? entity.fields : {};
-          const identityKeys = [
-            "street",
-            "postcode",
-            "residents",
-            "address",
-            "contact",
-            "accountRef",
-            "provider"
-          ];
-          for (const key of identityKeys) {
-            const val = fields[key];
-            if (typeof val !== "string") continue;
-            addCandidateTerm(terms, val);
-            if (key === "postcode") {
-              addCandidateTerm(terms, normalizePostcode(val));
-              addCandidateTerm(terms, val.replace(/\s+/g, ""));
-            }
-            if (key === "residents" || key === "address") {
-              for (const part of val.split(/[,&/;]+/)) {
-                addCandidateTerm(terms, part);
-                if (key === "residents") {
-                  for (const word of part.trim().split(/\s+/)) {
-                    addCandidateTerm(terms, word);
-                  }
+        const fields = entity.fields && typeof entity.fields === "object" ? entity.fields : {};
+        const identityKeys = [
+          "street",
+          "postcode",
+          "residents",
+          "address",
+          "contact",
+          "phone",
+          "accountRef",
+          "provider"
+        ];
+        for (const key of identityKeys) {
+          const val = fields[key];
+          if (typeof val !== "string") continue;
+          addCandidateTerm(terms, val);
+          if (key === "postcode") {
+            addPostcodeTerms(terms, val);
+          }
+          if (key === "residents" || key === "address") {
+            for (const part of val.split(/[,&/;]+/)) {
+              addCandidateTerm(terms, part);
+              if (key === "residents") {
+                for (const word of part.trim().split(/\s+/)) {
+                  addCandidateTerm(terms, word);
                 }
               }
             }
           }
-
-          const serialized = JSON.stringify(entity);
-          for (const pc of serialized.match(UK_POSTCODE_REGEX) ?? []) {
-            addCandidateTerm(terms, normalizePostcode(pc));
-          }
         }
-      } catch {
-        // Skip unparseable file
+
+        const serialized = JSON.stringify(entity);
+        for (const pc of findUkPostcodes(serialized)) {
+          addPostcodeTerms(terms, pc);
+        }
       }
     }
   }
@@ -245,8 +356,8 @@ function extractPrivateData(privateDataDir) {
     for (const entry of fs.readdirSync(notesDir, { withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
       const md = fs.readFileSync(path.join(notesDir, entry.name), "utf8");
-      for (const pc of md.match(UK_POSTCODE_REGEX) ?? []) {
-        addCandidateTerm(terms, normalizePostcode(pc));
+      for (const pc of findUkPostcodes(md)) {
+        addPostcodeTerms(terms, pc);
       }
     }
   }
@@ -259,13 +370,10 @@ function extractPrivateData(privateDataDir) {
         if (entry.isDirectory()) {
           walkAssets(fullPath);
         } else if (entry.isFile()) {
-          const ext = path.extname(entry.name).toLowerCase();
           const buf = fs.readFileSync(fullPath);
-          if (ext !== ".svg" || isBinaryBuffer(buf)) {
-            const hash = crypto.createHash("sha256").update(buf).digest("hex");
-            const rel = path.relative(resolvedPrivate, fullPath);
-            assetHashes.set(hash, rel);
-          }
+          const hash = crypto.createHash("sha256").update(buf).digest("hex");
+          const rel = path.relative(resolvedPrivate, fullPath);
+          assetHashes.set(hash, rel);
         }
       }
     };
@@ -304,6 +412,31 @@ function checkDemoAssetAllowlist(repoRoot, errors) {
       }
       if (!DEMO_ASSET_ALLOWLIST.has(entry.name)) {
         errors.push(`Asset not in demo-data/assets allowlist: ${rel}`);
+      }
+    }
+  }
+}
+
+function scanTextForLeaks(text, sourceLabel, tier2Data, errors) {
+  for (const match of findUkPostcodes(text)) {
+    if (compactPostcode(match) !== "XX000XX") {
+      errors.push(`Real-format UK postcode detected in ${sourceLabel}: "${match}"`);
+    }
+  }
+
+  for (const match of findLatLonMatches(text)) {
+    errors.push(`Decimal lat/lon coordinate pair detected in ${sourceLabel}: "${match}"`);
+  }
+
+  for (const match of text.match(HA_DOMAIN_REGEX) ?? []) {
+    errors.push(`Private Home Assistant domain detected in ${sourceLabel}: "${match}"`);
+  }
+
+  if (tier2Data && tier2Data.terms.length > 0) {
+    const lowerText = text.toLowerCase();
+    for (const term of tier2Data.terms) {
+      if (lowerText.includes(term)) {
+        errors.push(`Tier 2 private string leak ("${term}") detected in ${sourceLabel}`);
       }
     }
   }
@@ -349,7 +482,7 @@ export function checkPrivacy(options = {}) {
     const entries = fs.readdirSync(currentDir, { withFileTypes: true });
     for (const entry of entries) {
       const fullPath = path.join(currentDir, entry.name);
-      const relPath = path.relative(repoDir, fullPath);
+      const relPath = path.relative(repoDir, fullPath).replace(/\\/g, "/");
 
       if (isForbiddenName(entry.name)) {
         errors.push(`Forbidden private file or directory present: ${relPath}`);
@@ -358,6 +491,7 @@ export function checkPrivacy(options = {}) {
 
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
+        scanTextForLeaks(relPath, `directory path ${relPath}`, tier2Data, errors);
         walkRepo(fullPath);
         continue;
       }
@@ -366,6 +500,8 @@ export function checkPrivacy(options = {}) {
       if (SKIP_FILES.has(entry.name)) continue;
 
       scannedFiles += 1;
+
+      scanTextForLeaks(relPath, `path ${relPath}`, tier2Data, errors);
 
       const ext = path.extname(entry.name).toLowerCase();
       if (BINARY_IMAGE_EXTS.has(ext)) {
@@ -378,36 +514,19 @@ export function checkPrivacy(options = {}) {
         const hash = crypto.createHash("sha256").update(buf).digest("hex");
         if (tier2Data.assetHashes.has(hash)) {
           errors.push(
-            `Tier 2 binary asset SHA-256 match (${tier2Data.assetHashes.get(hash)}) in ${relPath}`
+            `Tier 2 asset SHA-256 match (${tier2Data.assetHashes.get(hash)}) in ${relPath}`
           );
         }
       }
 
-      if (isBinaryBuffer(buf)) continue;
+      const text = decodeTextBuffer(buf);
+      if (text === null) continue;
 
-      const text = buf.toString("utf8");
-
-      const postcodeMatches = text.match(UK_POSTCODE_REGEX) ?? [];
-      for (const match of postcodeMatches) {
-        const normalized = normalizePostcode(match);
-        if (normalized !== "XX00 0XX") {
-          errors.push(`Real-format UK postcode detected in ${relPath}: "${match}"`);
-        }
+      if (ext === ".svg" && SVG_BASE64_IMAGE_REGEX.test(text)) {
+        errors.push(`Embedded base64 image detected in SVG ${relPath}`);
       }
 
-      const coordMatches = text.match(LAT_LON_REGEX) ?? [];
-      for (const match of coordMatches) {
-        errors.push(`Decimal lat/lon coordinate pair detected in ${relPath}: "${match}"`);
-      }
-
-      if (tier2Data && tier2Data.terms.length > 0) {
-        const lowerText = text.toLowerCase();
-        for (const term of tier2Data.terms) {
-          if (lowerText.includes(term)) {
-            errors.push(`Tier 2 private string leak ("${term}") detected in ${relPath}`);
-          }
-        }
-      }
+      scanTextForLeaks(text, relPath, tier2Data, errors);
     }
   }
 
@@ -428,10 +547,34 @@ function parseCliArgs(argv) {
   let privateDataDir;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === "--repo-dir" && argv[i + 1]) {
-      repoDir = argv[++i];
-    } else if (arg === "--private-dir" && argv[i + 1]) {
-      privateDataDir = argv[++i];
+    if (arg.startsWith("--repo-dir=")) {
+      const value = arg.slice("--repo-dir=".length);
+      if (!value) {
+        throw new Error("Missing value for --repo-dir");
+      }
+      repoDir = value;
+    } else if (arg === "--repo-dir") {
+      const next = argv[i + 1];
+      if (!next || next.startsWith("-")) {
+        throw new Error("Missing value for --repo-dir");
+      }
+      repoDir = next;
+      i += 1;
+    } else if (arg.startsWith("--private-dir=")) {
+      const value = arg.slice("--private-dir=".length);
+      if (!value) {
+        throw new Error("Missing value for --private-dir");
+      }
+      privateDataDir = value;
+    } else if (arg === "--private-dir") {
+      const next = argv[i + 1];
+      if (!next || next.startsWith("-")) {
+        throw new Error("Missing value for --private-dir");
+      }
+      privateDataDir = next;
+      i += 1;
+    } else {
+      throw new Error(`Unknown or unexpected CLI argument: ${arg}`);
     }
   }
   const opts = {};
@@ -450,11 +593,18 @@ function isMainModule(metaUrl) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const opts = parseCliArgs(process.argv.slice(2));
+  let opts;
+  try {
+    opts = parseCliArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`Invalid arguments: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+
   const result = checkPrivacy(opts);
   if (result.valid) {
     const tierNote = result.tier2Active
-      ? ` + Tier 2 (${result.tier2TermCount} private terms, ${result.tier2AssetCount} binary hashes)`
+      ? ` + Tier 2 (${result.tier2TermCount} private terms, ${result.tier2AssetCount} asset hashes)`
       : "";
     console.log(`Privacy check passed (${result.scannedFiles} files scanned${tierNote}).`);
     process.exit(0);

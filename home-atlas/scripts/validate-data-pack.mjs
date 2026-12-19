@@ -187,7 +187,7 @@ export function validateDataPack(dataDir) {
   }
 
   const seenCollections = new Set();
-  const allEntityIds = new Set();
+  const allEntityIds = new Map();
   let totalEntities = 0;
 
   for (const col of manifest.collections) {
@@ -226,9 +226,14 @@ export function validateDataPack(dataDir) {
       totalEntities += 1;
       if (collectionEntityIds.has(entity.id)) {
         errors.push(`${col.file}: duplicate entity id "${entity.id}" in collection "${col.id}"`);
+      } else if (allEntityIds.has(entity.id)) {
+        errors.push(
+          `${col.file}: duplicate entity id "${entity.id}" (already defined in collection "${allEntityIds.get(entity.id)}")`
+        );
+      } else {
+        allEntityIds.set(entity.id, col.id);
       }
       collectionEntityIds.add(entity.id);
-      allEntityIds.add(entity.id);
 
       if (!loadedLayers.has(entity.layerId)) {
         errors.push(
