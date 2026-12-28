@@ -144,6 +144,35 @@ function makeDemoBootstrap(options?: { haConnected?: boolean; title?: string }):
             contact: "555-0102",
             binArrangement: "Stores bins beside garage"
           },
+          occupants: [
+            {
+              id: "occ-h2-arthur",
+              kind: "adult",
+              name: "Arthur Vance",
+              confidence: "confirmed"
+            },
+            {
+              id: "occ-h2-kids",
+              kind: "child",
+              description: "Kids playing in front garden",
+              confidence: "unsure",
+              count: "2?"
+            },
+            {
+              id: "occ-h2-pippin",
+              kind: "pet",
+              name: "Pippin",
+              roleOrSpecies: "Corgi",
+              confidence: "confirmed"
+            },
+            {
+              id: "occ-h2-former",
+              kind: "adult",
+              name: "Graham Cole",
+              confidence: "confirmed",
+              former: true
+            }
+          ],
           updatedAt: "2026-12-19T12:00:00Z"
         },
         {
@@ -162,6 +191,15 @@ function makeDemoBootstrap(options?: { haConnected?: boolean; title?: string }):
             contact: "555-0112",
             binArrangement: "Regularly swaps parcel drop-offs with No. 14"
           },
+          occupants: [
+            {
+              id: "occ-h12-couple",
+              kind: "adult",
+              description: "Couple with silver estate car",
+              confidence: "unsure",
+              count: "2"
+            }
+          ],
           updatedAt: "2026-12-19T12:00:00Z"
         },
         {
@@ -1282,5 +1320,76 @@ describe("Home Atlas App", () => {
         "./api/assets/street-satellite.svg?v=3"
       );
     });
+  });
+
+  it("displays people, children, pets, uncertainty cues, and supports quick-adding and searching occupants", async () => {
+    const { calls } = setupMockServer();
+    render(<App />);
+
+    const inspector = await screen.findByRole("complementary", {
+      name: /inspector|overview|context/i
+    });
+
+    // Street Overview house card surfaces structured occupant count chips & uncertainty markers
+    const house2Card = within(inspector).getByRole("button", { name: /^2 Oakwood Close/i });
+    expect(within(house2Card).getByText(/^1 adult$/i)).toBeInTheDocument();
+    expect(within(house2Card).getByText(/2\? children \?/i)).toBeInTheDocument();
+    expect(within(house2Card).getByText(/^1 pet$/i)).toBeInTheDocument();
+
+    // Clicking house-2 opens People, Children & Pets with confirmed adult/pet, unsure children, and collapsible former residents
+    fireEvent.click(house2Card);
+
+    const peopleSection = await within(inspector).findByRole("region", {
+      name: /people, children and pets/i
+    });
+    expect(within(peopleSection).getByText("Arthur Vance")).toBeInTheDocument();
+    expect(within(peopleSection).getByText("Kids playing in front garden")).toBeInTheDocument();
+    expect(within(peopleSection).getByText("Pippin")).toBeInTheDocument();
+    expect(within(peopleSection).getByText(/Former residents & pets \(1\)/i)).toBeInTheDocument();
+
+    // Quick-add an unsure unnamed pet directly from View mode
+    fireEvent.click(within(peopleSection).getByRole("button", { name: "+ Pet" }));
+
+    // Saving immediately without name/description/species shows clear validation error
+    fireEvent.click(within(inspector).getByRole("button", { name: /^Save$/i }));
+    expect(
+      await within(inspector).findByText(/needs at least a Name, Description, or Role\/Species/i)
+    ).toBeInTheDocument();
+
+    // Fill in an unsure unnamed pet cue and switch certainty to Unsure
+    const descInputs = within(inspector).getAllByLabelText(/Description \/ Cue/i);
+    const lastDesc = descInputs[descInputs.length - 1] as HTMLInputElement;
+    fireEvent.change(lastDesc, { target: { value: "Small ginger cat seen on fence" } });
+
+    const unsureRadios = within(inspector).getAllByRole("radio", { name: /Unsure/i });
+    fireEvent.click(unsureRadios[unsureRadios.length - 1]);
+
+    fireEvent.click(within(inspector).getByRole("button", { name: /^Save$/i }));
+
+    await waitFor(() => {
+      const putCall = calls.find(
+        (c) => c.method === "PUT" && c.url.includes("/api/entities/houses/house-2")
+      );
+      expect(putCall).toBeDefined();
+      const body = (putCall?.body ?? {}) as {
+        occupants?: Array<{ kind: string; description?: string; confidence: string }>;
+      };
+      expect(
+        body.occupants?.some(
+          (o) =>
+            o.kind === "pet" &&
+            o.description === "Small ginger cat seen on fence" &&
+            o.confidence === "unsure"
+        )
+      ).toBe(true);
+    });
+
+    // Global SearchPalette (Ctrl+K) matches unnamed occupant descriptions and pet breeds
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const searchInput = await screen.findByRole("searchbox", { name: /search/i });
+    fireEvent.change(searchInput, { target: { value: "silver estate car" } });
+    expect(
+      within(searchInput.closest("dialog")!).getByRole("button", { name: /12 Oakwood Close/i })
+    ).toBeInTheDocument();
   });
 });

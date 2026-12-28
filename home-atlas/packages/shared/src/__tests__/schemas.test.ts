@@ -5,8 +5,14 @@ import {
   validateManifest,
   validateLayer,
   validateEntitiesFile,
-  validateEntity
+  validateEntity,
+  validateOccupant
 } from "../schemas.js";
+import {
+  formatOccupantPrimaryLabel,
+  getOccupantSearchText,
+  summarizeOccupants
+} from "../occupants.js";
 
 const DEMO_DATA_DIR = resolve(import.meta.dirname, "../../../../demo-data");
 
@@ -313,6 +319,130 @@ describe("@home-atlas/shared JSON schemas", () => {
       });
       expect(extraProp.valid).toBe(false);
       expect(extraProp.errors.join("\n")).toContain("unknownField");
+    });
+
+    it("validates structured occupants including uncertainty, unnamed cues, children, pets, and former residents", () => {
+      const houses = loadJson("entities/houses.json") as {
+        collection: string;
+        entities: Array<Record<string, unknown>>;
+      };
+      const baseEntity = houses.entities[0];
+
+      const validOccs = validateEntity({
+        ...baseEntity,
+        occupants: [
+          {
+            id: "occ-1",
+            kind: "adult",
+            name: "Jordan",
+            confidence: "confirmed",
+            roleOrSpecies: "Homeowner",
+            approxAge: "30s"
+          },
+          {
+            id: "occ-2",
+            kind: "child",
+            description: "Kids playing in front yard",
+            confidence: "unsure",
+            approxAge: "Primary school",
+            count: "2?"
+          },
+          {
+            id: "occ-3",
+            kind: "pet",
+            name: "Biscuit",
+            confidence: "likely",
+            roleOrSpecies: "Terrier",
+            notes: "Barks at post"
+          },
+          {
+            id: "occ-4",
+            kind: "adult",
+            name: "Pat",
+            confidence: "confirmed",
+            former: true
+          }
+        ]
+      });
+      expect(validOccs).toEqual({ valid: true, errors: [] });
+
+      // Rejects occupant missing all identity fields (name, description, roleOrSpecies)
+      const emptyIdentity = validateOccupant({
+        id: "occ-empty",
+        kind: "adult",
+        confidence: "unsure"
+      });
+      expect(emptyIdentity.valid).toBe(false);
+      expect(emptyIdentity.errors.join("\n")).toContain("at least one of name, description, or roleOrSpecies");
+
+      // Rejects duplicate occupant IDs on the same entity
+      const duplicateIds = validateEntity({
+        ...baseEntity,
+        occupants: [
+          { id: "dup-1", kind: "adult", name: "A", confidence: "confirmed" },
+          { id: "dup-1", kind: "pet", name: "B", confidence: "likely" }
+        ]
+      });
+      expect(duplicateIds.valid).toBe(false);
+      expect(duplicateIds.errors.join("\n")).toContain('duplicate occupant id "dup-1"');
+
+      // Rejects invalid kind or confidence
+      const invalidEnum = validateOccupant({
+        id: "occ-bad",
+        kind: "visitor",
+        name: "Sam",
+        confidence: "maybe"
+      });
+      expect(invalidEnum.valid).toBe(false);
+    });
+
+    it("summarizes and formats occupants with children, pets, uncertainty, and search text", () => {
+      const occupants = [
+        { id: "a1", kind: "adult" as const, name: "Tariq", confidence: "confirmed" as const },
+        {
+          id: "c1",
+          kind: "child" as const,
+          description: "Kids with scooters",
+          confidence: "unsure" as const,
+          count: "2?",
+          approxAge: "Primary"
+        },
+        {
+          id: "p1",
+          kind: "pet" as const,
+          name: "Pippin",
+          roleOrSpecies: "Corgi",
+          confidence: "likely" as const
+        },
+        {
+          id: "f1",
+          kind: "adult" as const,
+          name: "Former Neighbour",
+          confidence: "confirmed" as const,
+          former: true
+        }
+      ];
+
+      expect(formatOccupantPrimaryLabel(occupants[1])).toBe("Kids with scooters");
+
+      const summary = summarizeOccupants(occupants);
+      expect(summary.totalActiveEntries).toBe(3);
+      expect(summary.formerCount).toBe(1);
+      expect(summary.hasUncertainty).toBe(true);
+      expect(summary.countBadges).toEqual([
+        { kind: "adult", label: "1 adult", hasUncertainty: false },
+        { kind: "child", label: "2? children", hasUncertainty: true },
+        { kind: "pet", label: "1 pet", hasUncertainty: true }
+      ]);
+      expect(summary.namesPreview).toContain("Tariq");
+      expect(summary.namesPreview).toContain("Kids with scooters (2?) (?)");
+      expect(summary.namesPreview).toContain("Pippin (~)");
+
+      const searchText = getOccupantSearchText(occupants).toLowerCase();
+      expect(searchText).toContain("corgi");
+      expect(searchText).toContain("scooters");
+      expect(searchText).toContain("unsure");
+      expect(searchText).toContain("former neighbour");
     });
   });
 });

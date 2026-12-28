@@ -343,6 +343,21 @@ function extractPrivateData(privateDataDir) {
           }
         }
 
+        if (Array.isArray(entity.occupants)) {
+          for (const occ of entity.occupants) {
+            if (!occ || typeof occ !== "object") continue;
+            if (typeof occ.name === "string") {
+              addCandidateTerm(terms, occ.name);
+              for (const word of occ.name.trim().split(/\s+/)) {
+                addCandidateTerm(terms, word);
+              }
+            }
+            if (typeof occ.contact === "string") {
+              addCandidateTerm(terms, occ.contact);
+            }
+          }
+        }
+
         const serialized = JSON.stringify(entity);
         for (const pc of findUkPostcodes(serialized)) {
           addPostcodeTerms(terms, pc);

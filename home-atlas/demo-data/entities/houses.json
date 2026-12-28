@@ -17,7 +17,35 @@
         "contact": "555-0102",
         "binArrangement": "Stores bins beside garage"
       },
-      "updatedAt": "2026-12-19T12:00:00Z"
+      "occupants": [
+        {
+          "id": "occ-h2-arthur",
+          "kind": "adult",
+          "name": "Arthur Vance",
+          "confidence": "confirmed",
+          "roleOrSpecies": "Homeowner",
+          "approxAge": "70s",
+          "contact": "555-0102",
+          "notes": "Keen gardener; happy to sign for parcels"
+        },
+        {
+          "id": "occ-h2-brenda",
+          "kind": "adult",
+          "name": "Brenda Vance",
+          "confidence": "confirmed",
+          "roleOrSpecies": "Homeowner",
+          "approxAge": "70s"
+        },
+        {
+          "id": "occ-h2-pippin",
+          "kind": "pet",
+          "name": "Pippin",
+          "confidence": "confirmed",
+          "roleOrSpecies": "Corgi",
+          "notes": "Friendly; loves treats"
+        }
+      ],
+      "updatedAt": "2026-12-28T21:40:00Z"
     },
     {
       "id": "house-4",
@@ -35,7 +63,32 @@
         "contact": "555-0104",
         "binArrangement": "Shares garden waste bin with No. 6"
       },
-      "updatedAt": "2026-12-19T12:00:00Z"
+      "occupants": [
+        {
+          "id": "occ-h4-tariq",
+          "kind": "adult",
+          "name": "Tariq Hassan",
+          "confidence": "confirmed",
+          "contact": "555-0104"
+        },
+        {
+          "id": "occ-h4-nadia",
+          "kind": "adult",
+          "name": "Nadia Hassan",
+          "confidence": "likely",
+          "notes": "Pretty sure her name is Nadia — double-check next chat"
+        },
+        {
+          "id": "occ-h4-kids",
+          "kind": "child",
+          "description": "Kids playing in front garden",
+          "confidence": "unsure",
+          "approxAge": "Primary school",
+          "count": "2?",
+          "notes": "Might be visiting grandkids or live here"
+        }
+      ],
+      "updatedAt": "2026-12-28T21:40:00Z"
     },
     {
       "id": "house-6",
@@ -53,7 +106,30 @@
         "contact": "555-0106",
         "binArrangement": "Shares garden waste bin with No. 4"
       },
-      "updatedAt": "2026-12-19T12:00:00Z"
+      "occupants": [
+        {
+          "id": "occ-h6-clara",
+          "kind": "adult",
+          "name": "Clara Evans",
+          "confidence": "confirmed",
+          "contact": "555-0106"
+        },
+        {
+          "id": "occ-h6-miso",
+          "kind": "pet",
+          "name": "Miso",
+          "confidence": "confirmed",
+          "roleOrSpecies": "Ginger cat"
+        },
+        {
+          "id": "occ-h6-tofu",
+          "kind": "pet",
+          "name": "Tofu",
+          "confidence": "confirmed",
+          "roleOrSpecies": "White cat"
+        }
+      ],
+      "updatedAt": "2026-12-28T21:40:00Z"
     },
     {
       "id": "house-8",
@@ -71,7 +147,45 @@
         "contact": "555-0108",
         "binArrangement": "Keeps bins behind side gate"
       },
-      "updatedAt": "2026-12-19T12:00:00Z"
+      "occupants": [
+        {
+          "id": "occ-h8-sam",
+          "kind": "adult",
+          "name": "Sam Patel",
+          "confidence": "confirmed",
+          "contact": "555-0108"
+        },
+        {
+          "id": "occ-h8-priya",
+          "kind": "adult",
+          "name": "Priya Patel",
+          "confidence": "confirmed"
+        },
+        {
+          "id": "occ-h8-leo",
+          "kind": "child",
+          "name": "Leo",
+          "confidence": "confirmed",
+          "roleOrSpecies": "Son",
+          "approxAge": "~6"
+        },
+        {
+          "id": "occ-h8-barnaby",
+          "kind": "pet",
+          "name": "Barnaby",
+          "confidence": "confirmed",
+          "roleOrSpecies": "Golden retriever"
+        },
+        {
+          "id": "occ-h8-former",
+          "kind": "adult",
+          "name": "Graham Cole",
+          "confidence": "confirmed",
+          "notes": "Previous owner — moved out in 2024",
+          "former": true
+        }
+      ],
+      "updatedAt": "2026-12-28T21:40:00Z"
     },
     {
       "id": "house-10",
@@ -89,7 +203,17 @@
         "contact": "555-0110",
         "binArrangement": "Leaves bins by turning circle verge"
       },
-      "updatedAt": "2026-12-19T12:00:00Z"
+      "occupants": [
+        {
+          "id": "occ-h10-couple",
+          "kind": "adult",
+          "description": "Couple with silver estate car",
+          "confidence": "unsure",
+          "count": "2",
+          "notes": "Heard they might be David & Ruth Morales"
+        }
+      ],
+      "updatedAt": "2026-12-28T21:40:00Z"
     },
     {
       "id": "house-12",
@@ -107,7 +231,30 @@
         "contact": "555-0112",
         "binArrangement": "Regularly swaps parcel drop-offs with No. 14"
       },
-      "updatedAt": "2026-12-19T12:00:00Z"
+      "occupants": [
+        {
+          "id": "occ-h12-hannah",
+          "kind": "adult",
+          "name": "Hannah Lin",
+          "confidence": "confirmed",
+          "contact": "555-0112"
+        },
+        {
+          "id": "occ-h12-owen",
+          "kind": "adult",
+          "name": "Owen Brooks",
+          "confidence": "confirmed"
+        },
+        {
+          "id": "occ-h12-bramble",
+          "kind": "pet",
+          "name": "Bramble",
+          "confidence": "likely",
+          "roleOrSpecies": "Tabby cat",
+          "notes": "Often naps on our garden wall"
+        }
+      ],
+      "updatedAt": "2026-12-28T21:40:00Z"
     },
     {
       "id": "house-14",
@@ -126,6 +273,31 @@
         "contact": "555-0114",
         "binArrangement": "Side alley beside utility door; postcode XX00 0XX"
       },
+      "occupants": [
+        {
+          "id": "occ-h14-jordan",
+          "kind": "adult",
+          "name": "Jordan Mercer",
+          "confidence": "confirmed",
+          "roleOrSpecies": "Homeowner",
+          "contact": "555-0114"
+        },
+        {
+          "id": "occ-h14-alex",
+          "kind": "adult",
+          "name": "Alex Mercer",
+          "confidence": "confirmed",
+          "roleOrSpecies": "Homeowner"
+        },
+        {
+          "id": "occ-h14-maple",
+          "kind": "pet",
+          "name": "Maple",
+          "confidence": "confirmed",
+          "roleOrSpecies": "Spaniel",
+          "approxAge": "~3"
+        }
+      ],
       "haEntities": [
         {
           "entityId": "sensor.demo_home_power",
@@ -134,7 +306,7 @@
         }
       ],
       "noteFile": "notes/house-14.md",
-      "updatedAt": "2026-12-19T12:00:00Z"
+      "updatedAt": "2026-12-28T21:40:00Z"
     },
     {
       "id": "house-16",
@@ -152,7 +324,22 @@
         "contact": "555-0116",
         "binArrangement": "Holds our spare back-door key"
       },
-      "updatedAt": "2026-12-19T12:00:00Z"
+      "occupants": [
+        {
+          "id": "occ-h16-eleanor",
+          "kind": "adult",
+          "name": "Eleanor Finch",
+          "confidence": "confirmed",
+          "contact": "555-0116"
+        },
+        {
+          "id": "occ-h16-martin",
+          "kind": "adult",
+          "name": "Martin Finch",
+          "confidence": "confirmed"
+        }
+      ],
+      "updatedAt": "2026-12-28T21:40:00Z"
     }
   ]
 }

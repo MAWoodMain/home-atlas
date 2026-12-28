@@ -8,7 +8,7 @@ This directory is a self-contained **Home Atlas Data Pack** (*14 Oakwood Close*,
 - `layers/*.json` — Spatial layer definitions:
   - `street.json`: Base exterior layer (`800×600`) with pixel-aligned `variants` (`satellite`, `map`).
   - `floor-upper.json`, `floor-ground.json`: Child interior layers anchored onto `parentEntityId` (`house-14`) via normalized `{ x, y, width, height, rotationDeg }` (center `x, y` in `0..1`, `width`/`height` as fractions of parent canvas).
-- `entities/*.json` — One JSON file per collection (`{ "collection": "<id>", "entities": [ ... ] }`).
+- `entities/*.json` — One JSON file per collection (`{ "collection": "<id>", "entities": [ ... ] }`). Properties can include a structured `occupants` array (`{ id, kind: "adult" | "child" | "pet", confidence: "confirmed" | "likely" | "unsure", name?, description?, roleOrSpecies?, approxAge?, count?, contact?, notes?, former? }`) — `name` is optional when unsure as long as `description` or `roleOrSpecies` is set.
 - `notes/*.md` — UTF-8 Markdown notes referenced via `noteFile` (relative path like `notes/house-14.md`).
 - `assets/*` — Local SVG/PNG imagery referenced by layers.
 

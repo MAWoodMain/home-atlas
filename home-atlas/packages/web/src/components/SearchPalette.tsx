@@ -1,5 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { BootstrapPayload, Entity } from "@home-atlas/shared";
+import {
+  getOccupantSearchText,
+  summarizeOccupants,
+  type BootstrapPayload,
+  type Entity
+} from "@home-atlas/shared";
 
 export interface SearchPaletteProps {
   isOpen: boolean;
@@ -23,7 +28,12 @@ function normalizeNoteKey(noteFile?: string): string {
 
 function buildSnippet(entity: Entity, noteContent?: string): string {
   const parts: string[] = [];
-  if (entity.fields.residents) parts.push(String(entity.fields.residents));
+  const occSummary = summarizeOccupants(entity.occupants);
+  if (occSummary.namesPreview) {
+    parts.push(occSummary.namesPreview);
+  } else if (entity.fields.residents) {
+    parts.push(String(entity.fields.residents));
+  }
   if (entity.fields.location) parts.push(String(entity.fields.location));
   if (entity.fields.collectionDay) parts.push(String(entity.fields.collectionDay));
   if (entity.fields.dimensions) parts.push(String(entity.fields.dimensions));
@@ -106,6 +116,7 @@ export function SearchPalette({
         layerLabel,
         entity.noteFile ?? "",
         noteContent,
+        getOccupantSearchText(entity.occupants),
         ...entity.tags,
         ...Object.entries(entity.fields).flatMap(([k, v]) => [k, String(v)])
       ]

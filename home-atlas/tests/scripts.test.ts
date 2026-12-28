@@ -364,7 +364,15 @@ describe("check-privacy.mjs", () => {
               postcode: secretPostcode,
               residents: secretResident,
               phone: secretPhone
-            }
+            },
+            occupants: [
+              {
+                id: "occ-priv-1",
+                kind: "pet",
+                name: "Snickerdoodle",
+                confidence: "confirmed"
+              }
+            ]
           }
         ]
       })
@@ -405,6 +413,10 @@ describe("check-privacy.mjs", () => {
     const phoneLeak = checkPrivacy({ repoDir: publicRepo, privateDataDir: privateDir });
     expect(phoneLeak.valid).toBe(false);
     expect(phoneLeak.errors.some((e: string) => e.includes("sample.txt"))).toBe(true);
+    fs.writeFileSync(path.join(publicRepo, "sample.txt"), "Dog: Snickerdoodle\n");
+    const occupantLeak = checkPrivacy({ repoDir: publicRepo, privateDataDir: privateDir });
+    expect(occupantLeak.valid).toBe(false);
+    expect(occupantLeak.errors.some((e: string) => e.includes("sample.txt"))).toBe(true);
     fs.rmSync(path.join(publicRepo, "sample.txt"));
 
     // Leak private postcode (space-stripped form)

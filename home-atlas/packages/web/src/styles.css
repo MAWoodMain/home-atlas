@@ -1501,6 +1501,339 @@ body,
   text-align: center;
 }
 
+/* People, Children & Pets (Occupants) */
+.visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+.occupants-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.occupants-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.occupant-summary-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--ha-pill-radius);
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: color-mix(in oklab, var(--ha-accent) 12%, transparent);
+  color: var(--ha-text);
+  border: 1px solid color-mix(in oklab, var(--ha-accent) 28%, var(--ha-border));
+  white-space: nowrap;
+}
+
+.occupant-summary-chip[data-kind="child"] {
+  background: color-mix(in oklab, #0ea5e9 13%, transparent);
+  border-color: color-mix(in oklab, #0ea5e9 34%, var(--ha-border));
+}
+
+.occupant-summary-chip[data-kind="pet"] {
+  background: color-mix(in oklab, var(--ha-success) 13%, transparent);
+  border-color: color-mix(in oklab, var(--ha-success) 34%, var(--ha-border));
+}
+
+.occupant-summary-chip[data-uncertain="true"] {
+  border-style: dashed;
+}
+
+.occupant-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.occupant-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: var(--ha-radius);
+  border: 1px solid var(--ha-border);
+  background: var(--ha-surface-subtle);
+}
+
+.occupant-card[data-confidence="likely"] {
+  border-color: color-mix(in oklab, var(--ha-warn) 42%, var(--ha-border));
+}
+
+.occupant-card[data-confidence="unsure"] {
+  border-style: dashed;
+  border-color: color-mix(in oklab, var(--ha-muted) 65%, var(--ha-border));
+  background: color-mix(in oklab, var(--ha-surface-subtle) 78%, transparent);
+}
+
+.occupant-card[data-former="true"] {
+  opacity: 0.76;
+}
+
+.occupant-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.occupant-card-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.occupant-kind-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: var(--ha-pill-radius);
+  font-size: 0.7rem;
+  font-weight: 650;
+  background: color-mix(in oklab, var(--ha-text) 8%, transparent);
+  color: var(--ha-text);
+  white-space: nowrap;
+}
+
+.occupant-kind-chip[data-kind="child"] {
+  background: color-mix(in oklab, #0ea5e9 15%, transparent);
+  color: color-mix(in oklab, #0284c7 85%, var(--ha-text));
+}
+
+.occupant-kind-chip[data-kind="pet"] {
+  background: color-mix(in oklab, var(--ha-success) 15%, transparent);
+  color: color-mix(in oklab, var(--ha-success) 85%, var(--ha-text));
+}
+
+.occupant-count-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--ha-pill-radius);
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: color-mix(in oklab, var(--ha-accent) 16%, transparent);
+  color: var(--ha-accent);
+  white-space: nowrap;
+}
+
+.occupant-name {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 650;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.occupant-name-unnamed {
+  font-style: italic;
+  font-weight: 550;
+  color: var(--ha-text);
+}
+
+.occupant-confidence-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--ha-pill-radius);
+  font-size: 0.69rem;
+  font-weight: 650;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+
+.occupant-confidence-badge[data-confidence="confirmed"] {
+  background: color-mix(in oklab, var(--ha-success) 15%, transparent);
+  color: var(--ha-success);
+  border-color: color-mix(in oklab, var(--ha-success) 32%, transparent);
+}
+
+.occupant-confidence-badge[data-confidence="likely"] {
+  background: color-mix(in oklab, var(--ha-warn) 16%, transparent);
+  color: var(--ha-warn);
+  border-color: color-mix(in oklab, var(--ha-warn) 36%, transparent);
+}
+
+.occupant-confidence-badge[data-confidence="unsure"] {
+  background: color-mix(in oklab, var(--ha-text) 7%, transparent);
+  color: var(--ha-muted);
+  border-color: var(--ha-border);
+  border-style: dashed;
+}
+
+.occupant-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.8rem;
+}
+
+.occupant-meta-line,
+.occupant-desc-line,
+.occupant-contact-line,
+.occupant-notes-line {
+  margin: 0;
+  line-height: 1.38;
+  word-break: break-word;
+}
+
+.occupant-meta-line {
+  color: var(--ha-muted);
+  font-weight: 550;
+}
+
+.occupant-notes-line {
+  color: var(--ha-muted);
+}
+
+.occupant-field-k {
+  color: var(--ha-muted);
+  font-weight: 600;
+}
+
+.occupant-contact-line a {
+  color: var(--ha-accent);
+}
+
+.occupant-former-details {
+  margin-top: 2px;
+  font-size: 0.8rem;
+}
+
+.occupant-former-details summary {
+  cursor: pointer;
+  color: var(--ha-muted);
+  font-weight: 600;
+  padding: 4px 0;
+}
+
+.occupant-former-details[open] .occupant-card-list {
+  margin-top: 6px;
+}
+
+.occupants-quick-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.occupants-editor-hint {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--ha-muted);
+  line-height: 1.35;
+}
+
+.occupant-edit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.occupant-edit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--ha-radius);
+  border: 1px solid var(--ha-border);
+  background: var(--ha-surface-subtle);
+}
+
+.occupant-edit-card[data-confidence="unsure"] {
+  border-style: dashed;
+}
+
+.occupant-edit-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.choice-pill-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.choice-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: var(--ha-pill-radius);
+  border: 1.5px solid var(--ha-border);
+  background: var(--ha-surface-solid);
+  color: var(--ha-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.choice-pill:has(> input:checked) {
+  border-color: var(--ha-accent);
+  background: color-mix(in oklab, var(--ha-accent) 14%, var(--ha-surface-solid));
+  color: var(--ha-text);
+}
+
+.choice-pill-confidence[data-confidence="confirmed"]:has(> input:checked) {
+  border-color: var(--ha-success);
+  background: color-mix(in oklab, var(--ha-success) 15%, var(--ha-surface-solid));
+  color: var(--ha-success);
+}
+
+.choice-pill-confidence[data-confidence="likely"]:has(> input:checked) {
+  border-color: var(--ha-warn);
+  background: color-mix(in oklab, var(--ha-warn) 16%, var(--ha-surface-solid));
+  color: var(--ha-warn);
+}
+
+.choice-pill-confidence[data-confidence="unsure"]:has(> input:checked) {
+  border-color: var(--ha-muted);
+  border-style: dashed;
+  background: color-mix(in oklab, var(--ha-text) 9%, var(--ha-surface-solid));
+  color: var(--ha-text);
+}
+
+.choice-pill:has(> input:focus-visible) {
+  outline: 2px solid var(--ha-accent);
+  outline-offset: 2px;
+}
+
+.occupant-edit-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
 @media (forced-colors: active) {
   .atlas-title-pill,
   .atlas-toolbar,
@@ -1510,6 +1843,9 @@ body,
   .context-panel,
   .overview-card,
   .ha-badge,
+  .occupant-card,
+  .occupant-edit-card,
+  .choice-pill,
   .search-palette-dialog,
   .datapack-dialog {
     background: Canvas;
@@ -1526,7 +1862,8 @@ body,
   .atlas-btn[aria-pressed="true"],
   .atlas-btn-primary,
   .entity-pin[data-selected="true"],
-  .overview-tab[aria-selected="true"] {
+  .overview-tab[aria-selected="true"],
+  .choice-pill:has(> input:checked) {
     background: Highlight;
     color: HighlightText;
     border-color: Highlight;

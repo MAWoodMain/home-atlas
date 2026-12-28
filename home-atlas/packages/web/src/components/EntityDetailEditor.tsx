@@ -6,10 +6,20 @@ import type {
   EntityFieldValue,
   EntityPosition,
   FieldSchemaItem,
-  HaStateSnapshot
+  HaStateSnapshot,
+  Occupant,
+  OccupantKind
 } from "@home-atlas/shared";
 import { fetchNote, saveNote } from "../api.js";
 import { HaSensorBadges } from "./HaSensorBadges.js";
+import {
+  OccupantsEditor,
+  OccupantsView,
+  areOccupantsEqual,
+  cleanOccupantsForSave,
+  createBlankOccupant,
+  findInvalidOccupantIndex
+} from "./OccupantsSection.js";
 
 export interface EntityDetailEditorProps {
   entity: Entity | null;
@@ -44,6 +54,7 @@ interface DraftState {
   layerId: string;
   tagsText: string;
   fields: Record<string, EntityFieldValue>;
+  occupants: Occupant[];
   noteFile: string;
   noteContent: string;
   posX: string;
@@ -222,6 +233,7 @@ function buildDraftFromEntity(entity: Entity, noteContent: string): DraftState {
     layerId: entity.layerId,
     tagsText: entity.tags.join(", "),
     fields: { ...entity.fields },
+    occupants: (entity.occupants ?? []).map((o) => ({ ...o })),
     noteFile: entity.noteFile ?? "",
     noteContent,
     posX: entity.position ? String(Number(entity.position.x.toFixed(4))) : "0.5",
@@ -281,6 +293,7 @@ function buildCreateDraft(
     layerId,
     tagsText: "",
     fields: {},
+    occupants: [],
     noteFile: "",
     noteContent: "",
     posX: String(Number(pos.x.toFixed(4))),
@@ -380,6 +393,7 @@ export function EntityDetailEditor({
         draft.shortLabel.trim().length > 0 ||
         draft.tagsText.trim().length > 0 ||
         draft.noteContent.trim().length > 0 ||
+        draft.occupants.length > 0 ||
         Object.keys(draft.fields).length > 0
       );
     }
@@ -393,7 +407,8 @@ export function EntityDetailEditor({
       draft.posX !== baseline.posX ||
       draft.posY !== baseline.posY ||
       draft.hasPosition !== baseline.hasPosition ||
-      !areFieldsEqual(draft.fields, baseline.fields)
+      !areFieldsEqual(draft.fields, baseline.fields) ||
+      !areOccupantsEqual(draft.occupants, baseline.occupants)
     );
   }, [baseline, draft, effectiveCreating, isEditing]);
 
@@ -622,6 +637,16 @@ export function EntityDetailEditor({
       return;
     }
 
+    const invalidOccIdx = findInvalidOccupantIndex(draft.occupants);
+    if (invalidOccIdx >= 0) {
+      setSaveError(
+        `Person/pet entry #${invalidOccIdx + 1} needs at least a Name, Description, or Role/Species (or remove it).`
+      );
+      return;
+    }
+
+    const cleanedOccupants = cleanOccupantsForSave(draft.occupants);
+
     const trimmedShort = draft.shortLabel.trim() || trimmedTitle.slice(0, 18);
     const targetCollection = effectiveCreating
       ? draft.collection
@@ -692,9 +717,13 @@ export function EntityDetailEditor({
       category: draft.category.trim() || "general",
       tags: parsedTags,
       fields: cleanedFields,
+      ...(cleanedOccupants.length > 0 ? { occupants: cleanedOccupants } : {}),
       ...(targetNoteFile ? { noteFile: targetNoteFile } : {}),
       updatedAt: new Date().toISOString()
     };
+    if (cleanedOccupants.length === 0) {
+      delete nextEntity.occupants;
+    }
 
     setSaving(true);
     try {
@@ -762,6 +791,26 @@ export function EntityDetailEditor({
 
   const canWrite = bootstrap.capabilities.writable;
   const noteBlocked = !effectiveCreating && Boolean(effectiveEntity?.noteFile) && !noteHydrated;
+  const showOccupantsInView = Boolean(
+    effectiveEntity &&
+      (effectiveEntity.collection === "houses" ||
+        (effectiveEntity.occupants && effectiveEntity.occupants.length > 0))
+  );
+  const showOccupantsInEdit =
+    draft.collection === "houses" ||
+    effectiveEntity?.collection === "houses" ||
+    draft.occupants.length > 0;
+
+  const handleQuickAddOccupant = (kind: OccupantKind) => {
+    if (!effectiveEntity) return;
+    const base = buildDraftFromEntity(effectiveEntity, loadedNoteContent);
+    const nextDraft: DraftState = {
+      ...base,
+      occupants: [...base.occupants, createBlankOccupant(kind)]
+    };
+    setFormState({ draft: nextDraft, baseline: base });
+    setIsEditing(true);
+  };
 
   return (
     <div className="entity-inspector">
@@ -814,6 +863,14 @@ export function EntityDetailEditor({
                 states={haStates}
               />
             </section>
+          )}
+
+          {showOccupantsInView && (
+            <OccupantsView
+              occupants={effectiveEntity.occupants}
+              canWrite={canWrite}
+              onQuickAdd={handleQuickAddOccupant}
+            />
           )}
 
           {(schemaFields.length > 0 || extraFieldKeys.length > 0) && (
@@ -959,6 +1016,13 @@ export function EntityDetailEditor({
               onChange={(e) => setDraft((prev) => ({ ...prev, tagsText: e.target.value }))}
             />
           </div>
+
+          {showOccupantsInEdit && (
+            <OccupantsEditor
+              occupants={draft.occupants}
+              onChange={(next) => setDraft((prev) => ({ ...prev, occupants: next }))}
+            />
+          )}
 
           <fieldset className="form-fieldset">
             <legend>Fields</legend>

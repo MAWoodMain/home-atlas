@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type {
-  BootstrapPayload,
-  CollectionDefinition,
-  Entity,
-  EntityPosition,
-  HaStateSnapshot,
-  LayerAnchor,
-  LayerDefinition,
-  RoofPeelResult
+import {
+  summarizeOccupants,
+  type BootstrapPayload,
+  type CollectionDefinition,
+  type Entity,
+  type EntityPosition,
+  type HaStateSnapshot,
+  type LayerAnchor,
+  type LayerDefinition,
+  type RoofPeelResult
 } from "@home-atlas/shared";
 import type { FloorOverride } from "./FloorSwitcher.js";
 import { EntityDetailEditor } from "./EntityDetailEditor.js";
@@ -518,44 +519,66 @@ export function ContextPanel({
                     <section key={col.id} className="overview-section" aria-label="Houses and neighbours">
                       <h3 className="overview-section-title">Houses &amp; Neighbours</h3>
                       <ul className="overview-card-list">
-                        {items.map((house) => (
-                          <li key={house.id}>
-                            <button
-                              type="button"
-                              className="overview-card"
-                              data-home={house.isHome ? "true" : "false"}
-                              onClick={() => onSelectAndPanEntity(house)}
-                            >
-                              <div className="overview-card-head">
-                                <span className="overview-card-title">{house.title}</span>
-                                <div className="entity-badges">
-                                  {house.noteFile && (
-                                    <span className="atlas-chip atlas-chip-muted">Note</span>
-                                  )}
-                                  {house.isHome && (
-                                    <span className="atlas-chip atlas-chip-home">Home</span>
-                                  )}
+                        {items.map((house) => {
+                          const occSummary = summarizeOccupants(house.occupants);
+                          return (
+                            <li key={house.id}>
+                              <button
+                                type="button"
+                                className="overview-card"
+                                data-home={house.isHome ? "true" : "false"}
+                                onClick={() => onSelectAndPanEntity(house)}
+                              >
+                                <div className="overview-card-head">
+                                  <span className="overview-card-title">{house.title}</span>
+                                  <div className="entity-badges">
+                                    {house.noteFile && (
+                                      <span className="atlas-chip atlas-chip-muted">Note</span>
+                                    )}
+                                    {house.isHome && (
+                                      <span className="atlas-chip atlas-chip-home">Home</span>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
-                              {house.fields.residents && (
-                                <p className="overview-card-meta">
-                                  {String(house.fields.residents)}
-                                </p>
-                              )}
-                              {house.fields.binArrangement && (
-                                <p className="overview-card-sub">
-                                  {String(house.fields.binArrangement)}
-                                </p>
-                              )}
-                              <HaSensorBadges
-                                haEntities={house.haEntities}
-                                haConnected={haConnected}
-                                states={haStates}
-                                compact
-                              />
-                            </button>
-                          </li>
-                        ))}
+                                {occSummary.countBadges.length > 0 && (
+                                  <div className="occupants-summary-chips">
+                                    {occSummary.countBadges.map((badge) => (
+                                      <span
+                                        key={badge.kind}
+                                        className="occupant-summary-chip"
+                                        data-kind={badge.kind}
+                                        data-uncertain={badge.hasUncertainty ? "true" : "false"}
+                                      >
+                                        {badge.label}
+                                        {badge.hasUncertainty ? " ?" : ""}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                {occSummary.namesPreview ? (
+                                  <p className="overview-card-meta">{occSummary.namesPreview}</p>
+                                ) : (
+                                  house.fields.residents && (
+                                    <p className="overview-card-meta">
+                                      {String(house.fields.residents)}
+                                    </p>
+                                  )
+                                )}
+                                {house.fields.binArrangement && (
+                                  <p className="overview-card-sub">
+                                    {String(house.fields.binArrangement)}
+                                  </p>
+                                )}
+                                <HaSensorBadges
+                                  haEntities={house.haEntities}
+                                  haConnected={haConnected}
+                                  states={haStates}
+                                  compact
+                                />
+                              </button>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </section>
                   );

@@ -181,6 +181,26 @@ export const layerSchema = {
   ]
 } as const;
 
+export const occupantSchema = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  type: "object",
+  additionalProperties: false,
+  required: ["id", "kind", "confidence"],
+  properties: {
+    id: { type: "string", minLength: 1 },
+    kind: { type: "string", enum: ["adult", "child", "pet"] },
+    name: { type: "string" },
+    description: { type: "string" },
+    confidence: { type: "string", enum: ["confirmed", "likely", "unsure"] },
+    roleOrSpecies: { type: "string" },
+    approxAge: { type: "string" },
+    count: { type: "string" },
+    contact: { type: "string" },
+    notes: { type: "string" },
+    former: { type: "boolean" }
+  }
+} as const;
+
 export const entitySchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
   type: "object",
@@ -220,6 +240,10 @@ export const entitySchema = {
         type: ["string", "number", "boolean"]
       }
     },
+    occupants: {
+      type: "array",
+      items: occupantSchema
+    },
     haEntities: {
       type: "array",
       items: {
@@ -257,6 +281,7 @@ export const entitiesFileSchema = {
 
 const compiledManifest = ajv.compile(manifestSchema);
 const compiledLayer = ajv.compile(layerSchema);
+const compiledOccupant = ajv.compile(occupantSchema);
 const compiledEntity = ajv.compile(entitySchema);
 const compiledEntitiesFile = ajv.compile(entitiesFileSchema);
 
@@ -308,20 +333,100 @@ export function validateLayer(data: unknown): ValidationResult {
   return runValidator(compiledLayer, data);
 }
 
+function validateOccupantSemantics(
+  occupants: Array<{
+    id: string;
+    name?: string;
+    description?: string;
+    roleOrSpecies?: string;
+  }>,
+  pathPrefix: string
+): string[] {
+  const errors: string[] = [];
+  const seenIds = new Set<string>();
+  occupants.forEach((occ, idx) => {
+    const p = `${pathPrefix}/${idx}`;
+    if (seenIds.has(occ.id)) {
+      errors.push(`${p}/id duplicate occupant id "${occ.id}"`);
+    } else {
+      seenIds.add(occ.id);
+    }
+    const hasIdentity = Boolean(
+      occ.name?.trim() || occ.description?.trim() || occ.roleOrSpecies?.trim()
+    );
+    if (!hasIdentity) {
+      errors.push(
+        `${p} occupant must include at least one of name, description, or roleOrSpecies`
+      );
+    }
+  });
+  return errors;
+}
+
+export function validateOccupant(data: unknown): ValidationResult {
+  const result = runValidator(compiledOccupant, data);
+  if (!result.valid) return result;
+  const occ = data as {
+    id: string;
+    name?: string;
+    description?: string;
+    roleOrSpecies?: string;
+  };
+  const semanticErrors = validateOccupantSemantics([occ], "");
+  if (semanticErrors.length > 0) {
+    return { valid: false, errors: semanticErrors };
+  }
+  return result;
+}
+
 export function validateEntity(data: unknown): ValidationResult {
-  return runValidator(compiledEntity, data);
+  const result = runValidator(compiledEntity, data);
+  if (!result.valid) return result;
+
+  const entity = data as {
+    occupants?: Array<{
+      id: string;
+      name?: string;
+      description?: string;
+      roleOrSpecies?: string;
+    }>;
+  };
+  if (Array.isArray(entity.occupants) && entity.occupants.length > 0) {
+    const occErrors = validateOccupantSemantics(entity.occupants, "/occupants");
+    if (occErrors.length > 0) {
+      return { valid: false, errors: occErrors };
+    }
+  }
+  return result;
 }
 
 export function validateEntitiesFile(data: unknown): ValidationResult {
   const result = runValidator(compiledEntitiesFile, data);
   if (!result.valid) return result;
 
-  const file = data as { collection: string; entities: Array<{ id: string; collection: string }> };
+  const file = data as {
+    collection: string;
+    entities: Array<{
+      id: string;
+      collection: string;
+      occupants?: Array<{
+        id: string;
+        name?: string;
+        description?: string;
+        roleOrSpecies?: string;
+      }>;
+    }>;
+  };
   const mismatchErrors: string[] = [];
   file.entities.forEach((entity, idx) => {
     if (entity.collection !== file.collection) {
       mismatchErrors.push(
         `/entities/${idx}/collection must match file collection "${file.collection}" (got "${entity.collection}")`
+      );
+    }
+    if (Array.isArray(entity.occupants) && entity.occupants.length > 0) {
+      mismatchErrors.push(
+        ...validateOccupantSemantics(entity.occupants, `/entities/${idx}/occupants`)
       );
     }
   });

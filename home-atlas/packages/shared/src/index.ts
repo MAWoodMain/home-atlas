@@ -1,4 +1,4 @@
-export const HOME_ATLAS_VERSION = "0.3.0";
+export const HOME_ATLAS_VERSION = "0.4.0";
 
 export type {
   BootstrapCapabilities,
@@ -21,6 +21,9 @@ export type {
   LayerVariant,
   LevelGroup,
   Manifest,
+  Occupant,
+  OccupantConfidence,
+  OccupantKind,
   RoofPeelResult,
   ValidationResult,
   ViewportState,
@@ -32,11 +35,23 @@ export {
   entitySchema,
   layerSchema,
   manifestSchema,
+  occupantSchema,
   validateEntitiesFile,
   validateEntity,
   validateLayer,
-  validateManifest
+  validateManifest,
+  validateOccupant
 } from "./schemas.js";
+
+export {
+  OCCUPANT_CONFIDENCE_LABELS,
+  OCCUPANT_KIND_LABELS,
+  formatOccupantPrimaryLabel,
+  getOccupantSearchText,
+  summarizeOccupants,
+  type OccupantKindCount,
+  type OccupantSummary
+} from "./occupants.js";
 
 export {
   clampNormalized,

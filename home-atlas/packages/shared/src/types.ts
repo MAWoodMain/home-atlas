@@ -103,6 +103,34 @@ export interface HaEntityBinding {
   unitOverride?: string;
 }
 
+export type OccupantKind = "adult" | "child" | "pet";
+
+export type OccupantConfidence = "confirmed" | "likely" | "unsure";
+
+export interface Occupant {
+  id: string;
+  /** Category: adult, child, or pet. */
+  kind: OccupantKind;
+  /** Known or suspected name (optional when name is unknown). */
+  name?: string;
+  /** Short identifying cue when name is unknown or helpful (e.g. "Guy with blue van", "Black lab"). */
+  description?: string;
+  /** Confidence level for this entry (name, presence, or residence). */
+  confidence: OccupantConfidence;
+  /** Role/relationship for people or species/breed for pets. */
+  roleOrSpecies?: string;
+  /** Approximate age or life stage (e.g. "40s", "~7", "Toddler", "Puppy"). */
+  approxAge?: string;
+  /** Optional count or uncertain range for unnamed groups (e.g. "2", "2-3", "2?"). */
+  count?: string;
+  /** Optional phone, email, or other contact detail. */
+  contact?: string;
+  /** Free-form personal memory notes (e.g. "Might be Steve not Dave", "Works nights"). */
+  notes?: string;
+  /** True when this person or pet has moved out or is no longer at the property. */
+  former?: boolean;
+}
+
 export type EntityFieldValue = string | number | boolean;
 
 export interface Entity {
@@ -117,6 +145,7 @@ export interface Entity {
   category: string;
   tags: string[];
   fields: Record<string, EntityFieldValue>;
+  occupants?: Occupant[];
   haEntities?: HaEntityBinding[];
   noteFile?: string;
   updatedAt: string;
